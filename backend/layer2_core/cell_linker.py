@@ -306,21 +306,24 @@ def match_sentence_to_row(
         aliases.update(doc_aliases)
 
     # Dynamic auto-alias: ekstrak pola "Nama Panjang (SINGKATAN)" dari kalimat
+    # Hanya daftarkan alias jika cocok SECARA UNIK ke 1 baris (mencegah '(posttest)' / '(pretest)' membajak tabel komposit)
     for m in re.finditer(r"\b([A-Za-z\s]{3,35})\s*\(([A-Za-z0-9_]{2,10})\)", sentence):
         full_name = m.group(1).strip().upper()
         code_abbr = m.group(2).strip().upper()
         stem_code = normalize_variable_stem(code_abbr)
         stem_full = normalize_variable_stem(full_name)
+        matched_lbls = []
         for lbl in valid_labels:
             lbl_up = lbl.upper().strip()
             stem_lbl = normalize_variable_stem(lbl_up)
             if (lbl_up == code_abbr or lbl_up == full_name or
                 stem_lbl == stem_code or stem_lbl == stem_full or
                 stem_code in stem_lbl or stem_lbl in stem_code):
-                aliases[full_name] = lbl
-                aliases[code_abbr] = lbl
-                aliases[full_name.upper()] = lbl
-                aliases[code_abbr.upper()] = lbl
+                matched_lbls.append(lbl)
+        if len(matched_lbls) == 1:
+            lbl = matched_lbls[0]
+            aliases[full_name] = lbl
+            aliases[code_abbr] = lbl
 
     for alias, target in aliases.items():
         if re.search(r"\b" + re.escape(alias) + r"\b", sent_upper) and target in valid_labels:
@@ -366,7 +369,9 @@ def match_sentence_to_row(
 
     # STRICT HIERARCHY:
     # Prioritas 1: Subjek atau penyebutan variabel eksplisit di KLAUSA UTAMA
-    m_subj = re.search(
+    # Lewati short-circuit untuk tabel baris komposit ('Variabel - Fase - Kelas') agar fase & kelompok ikut dinilai penuh
+    has_composite_rows = any(" - " in lbl for lbl in valid_labels)
+    m_subj = None if has_composite_rows else re.search(
         r"(?:pada\s+variabel|variabel|indikator|analisis\s+deskriptif\s+pada\s+variabel|analisis\s+deskriptif\s+pada|pengujian\s+pada)\s+([a-zA-Z\s]{2,35}?)(?:\s+memiliki|\s+menunjukkan|\s+sebesar|\s+dengan|\s+diukur|\s+dihitung|,|\.|\s+adalah)",
         main_clause_lower
     )
@@ -400,24 +405,68 @@ def match_sentence_to_row(
         elif "-" in r_low:
             parts = [p.strip() for p in r_low.split("-") if len(p.strip()) >= 3]
             parent_p = parts[0] if parts else ""
+            mid_parts = parts[1:-1] if len(parts) > 2 else []
             child_p = parts[-1] if len(parts) > 1 else ""
             search_scope = main_clause_lower if has_sub_clause else s_lower
+            disc_low = (discourse_var or "").lower()
+            sec_low = (section_anchor_var or "").lower()
 
-            parent_match = bool(re.search(r"\b" + re.escape(parent_p) + r"\b", search_scope))
-            child_match = bool(re.search(r"\b" + re.escape(child_p) + r"\b", search_scope))
-            if not child_match:
+            def _phase_in_text(phase_tok: str, txt: str) -> bool:
+                if re.search(r"\b" + re.escape(phase_tok) + r"\b", txt):
+                    return True
+                if phase_tok == "pretest" and re.search(r"\b(?:sebelum\s+(?:perlakuan|mendapatkan\s+perlakuan)|skala\s+awal|pra[\s-]?tes)\b", txt):
+                    return True
+                if phase_tok == "posttest" and re.search(r"\b(?:setelah\s+(?:adanya\s+)?perlakuan|sesudah\s+perlakuan|skala\s+akhir|pasca[\s-]?tes)\b", txt):
+                    return True
+                return False
+
+            parent_in_sent = bool(parent_p and _phase_in_text(parent_p, search_scope))
+            child_match = bool(child_p and re.search(r"\b" + re.escape(child_p) + r"\b", search_scope))
+            if not child_match and child_p:
                 for g_pat in [r"eksperimen\s*1", r"eksperimen\s*2", r"eksperimen\s*3", r"kontrol"]:
                     if re.search(r"\b" + g_pat + r"\b", search_scope) and re.search(r"\b" + g_pat + r"\b", child_p):
                         child_match = True
                         break
 
+            # Cek kecocokan fase/dimensi tengah (mis. Pretest vs Posttest) & cegah konflik fase eksplisit
+            mid_score = 0.0
+            phase_conflict = False
+            for mp in mid_parts:
+                if _phase_in_text(mp, search_scope):
+                    mid_score += 25.0
+                else:
+                    # Jika kalimat menyebut fase BERLAWANAN secara eksplisit, tolak baris ini!
+                    if mp == "pretest" and _phase_in_text("posttest", search_scope):
+                        phase_conflict = True
+                    elif mp == "posttest" and _phase_in_text("pretest", search_scope):
+                        phase_conflict = True
+                    elif disc_low and _phase_in_text(mp, disc_low):
+                        # Warisi fase aktif dari kalimat pembuka paragraf (discourse_var)
+                        mid_score += 18.0
+
+            # Cek konflik fase juga bila parent_p adalah 'pretest'/'posttest' (2-part label)
+            if parent_p == "pretest" and _phase_in_text("posttest", search_scope) and not _phase_in_text("pretest", search_scope):
+                phase_conflict = True
+            elif parent_p == "posttest" and _phase_in_text("pretest", search_scope) and not _phase_in_text("posttest", search_scope):
+                phase_conflict = True
+
+            # Warisi variabel induk (parent_p) dari discourse_var / section_anchor_var bila kalimat hanya menyebut Kelas
+            parent_inherited = False
+            if not parent_in_sent and parent_p:
+                if disc_low and _phase_in_text(parent_p, disc_low):
+                    parent_inherited = True
+                elif sec_low and _phase_in_text(parent_p, sec_low):
+                    parent_inherited = True
+
             # Child part (entitas spesifik baris) wajib cocok agar label induk bersama tidak merebut baris lain
-            if parent_match and child_match:
-                score = 60.0
-            elif child_match:
-                score = 30.0
-            else:
+            if phase_conflict or not child_match:
                 score = 0.0
+            elif parent_in_sent:
+                score = 65.0 + mid_score
+            elif parent_inherited:
+                score = 50.0 + mid_score
+            else:
+                score = 25.0 + mid_score
         else:
             search_scope = main_clause_lower if has_sub_clause else s_lower
             for g_pat in [r"eksperimen\s*1", r"eksperimen\s*2", r"eksperimen\s*3", r"kontrol"]:
@@ -1973,6 +2022,35 @@ class CellLinker:
                     section_anchor_variable=effective_sec_anchor
                 )
 
+                # Per-clause composite row disambiguation (mis. "... kelas eksperimen 1 ... 0,198 ..., sementara kelas eksperimen 2 ... 0,901 ...")
+                if quads and len(row_labels) > 1 and any("-" in rl for rl in row_labels):
+                    for q in quads:
+                        raw_s = str(getattr(q, "raw_number_str", "") or "")
+                        if not raw_s:
+                            continue
+                        q_pos = claim_text.find(raw_s)
+                        if q_pos == -1:
+                            continue
+                        # Ambil klausa lokal di sekitar angka (dibatasi konjungsi kontrastif 'sementara'/'sedangkan')
+                        c_left_bounds = [0] + [m.end() for m in re.finditer(r"(?:,\s*|\s+)(?:sementara|sedangkan|adapun)\b|;\s*", claim_text[:q_pos], re.IGNORECASE)]
+                        c_start_q = c_left_bounds[-1]
+                        c_right_m = re.search(r"(?:,\s*|\s+)(?:sementara|sedangkan|adapun)\b|;\s*", claim_text[q_pos + len(raw_s):], re.IGNORECASE)
+                        c_end_q = (q_pos + len(raw_s) + c_right_m.start()) if c_right_m else len(claim_text)
+                        local_clause = claim_text[c_start_q:c_end_q].strip()
+                        clause_row = match_sentence_to_row(
+                            local_clause,
+                            row_labels,
+                            doc_aliases=doc_aliases,
+                            discourse_var=(matched_row or current_discourse),
+                            section_anchor_var=effective_sec_anchor,
+                            table_rows_data=table_rows_raw,
+                            table_caption=tbl.get("caption", ""),
+                            headers=tbl.get("header_paths", []),
+                            allow_neural=False
+                        )
+                        if clause_row and not is_invalid_row_label(clause_row):
+                            q.variable_name = clause_row
+
                 # Filter quad yang angkanya berasal dari nama kelompok/grup/tabel/halaman
                 if quads:
                     filtered_quads = []
@@ -2151,17 +2229,30 @@ class CellLinker:
                             row_had_error = True
                             target_cell = None
                             effective_row_label = q_res.matched_row_label or matched_row or (row_labels[0] if row_labels else "")
-                            for r in tbl.get("rows", []):
-                                r_label = r[0].get("row_label") or r[0].get("raw_val")
-                                if r_label and (r_label == effective_row_label or match_variable_row_score(quad.variable_name, r_label) >= 0.6):
-                                    for cell in r:
-                                        h = cell.get("header_path", "")
-                                        mapped_h, _ = classify_column_header(h)
-                                        if mapped_h == quad.stat_type:
-                                            target_cell = cell
+                            # Pass 1: exact row_label match (mencegah sorotan X-Ray selalu jatuh ke baris pertama!)
+                            for _exact_only in (True, False):
+                                for r in tbl.get("rows", []):
+                                    r_label = r[0].get("row_label") or r[0].get("raw_val")
+                                    if not r_label:
+                                        continue
+                                    is_row_ok = (r_label == effective_row_label) if _exact_only else (match_variable_row_score(quad.variable_name, r_label) >= 0.6)
+                                    if is_row_ok:
+                                        for cell in r:
+                                            h = cell.get("header_path", "")
+                                            if q_res.matched_col_label and h.strip().lower() == q_res.matched_col_label.strip().lower():
+                                                target_cell = cell
+                                                break
+                                        if not target_cell:
+                                            for cell in r:
+                                                h = cell.get("header_path", "")
+                                                mapped_h, _ = classify_column_header(h)
+                                                if mapped_h == quad.stat_type:
+                                                    target_cell = cell
+                                                    break
+                                        if target_cell:
                                             break
-                                    if target_cell:
-                                        break
+                                if target_cell:
+                                    break
                             if not target_cell and target_row_cells:
                                 target_cell = target_row_cells[0]
                             elif not target_cell and tbl.get("rows") and tbl["rows"][0]:
@@ -2460,7 +2551,7 @@ class CellLinker:
                                                 h_raw = str(c_other.get("header_path") or "").strip()
                                                 h_leaf = h_raw.split("::")[-1].strip().upper()
                                                 mapped_col, _ = classify_column_header(h_raw)
-                                                if (mapped_col == "N" or h_leaf in ("N", "SAMPEL", "JUMLAH")) and c_other.get("num_val") is not None:
+                                                if (mapped_col == "N" or h_leaf in ("N", "SAMPEL", "JUMLAH")) and not re.search(r"\b(?:skor|nilai|poin|total)\b", h_raw.lower()) and c_other.get("num_val") is not None:
                                                     try:
                                                         effective_n = int(round(float(c_other["num_val"])))
                                                     except (ValueError, TypeError):
@@ -2578,17 +2669,29 @@ class CellLinker:
                                 if "::" in clean_col:
                                     clean_col = clean_col.split("::")[-1].strip()
                                 target_cell = None
-                                for r in tbl.get("rows", []):
-                                    r_label = r[0].get("row_label") or r[0].get("raw_val")
-                                    if r_label and (r_label == effective_row_label or match_variable_row_score(quad.variable_name, r_label) >= 0.6):
-                                        for cell in r:
-                                            h = cell.get("header_path", "")
-                                            mapped_h, _ = classify_column_header(h)
-                                            if mapped_h == quad.stat_type:
-                                                target_cell = cell
+                                for _exact_only in (True, False):
+                                    for r in tbl.get("rows", []):
+                                        r_label = r[0].get("row_label") or r[0].get("raw_val")
+                                        if not r_label:
+                                            continue
+                                        is_row_ok = (r_label == effective_row_label) if _exact_only else (match_variable_row_score(quad.variable_name, r_label) >= 0.6)
+                                        if is_row_ok:
+                                            for cell in r:
+                                                h = cell.get("header_path", "")
+                                                if q_res.matched_col_label and h.strip().lower() == q_res.matched_col_label.strip().lower():
+                                                    target_cell = cell
+                                                    break
+                                            if not target_cell:
+                                                for cell in r:
+                                                    h = cell.get("header_path", "")
+                                                    mapped_h, _ = classify_column_header(h)
+                                                    if mapped_h == quad.stat_type:
+                                                        target_cell = cell
+                                                        break
+                                            if target_cell:
                                                 break
-                                        if target_cell:
-                                            break
+                                    if target_cell:
+                                        break
                                 if not target_cell and target_row_cells:
                                     target_cell = target_row_cells[0]
                                 elif not target_cell and tbl.get("rows") and tbl["rows"][0]:
@@ -2810,7 +2913,7 @@ class CellLinker:
                             h_raw = str(c_other.get("header_path") or "").strip()
                             h_leaf = h_raw.split("::")[-1].strip().upper()
                             mapped_col, _ = classify_column_header(h_raw)
-                            if (mapped_col == "N" or h_leaf in ("N", "SAMPEL", "JUMLAH")) and c_other.get("num_val") is not None:
+                            if (mapped_col == "N" or h_leaf in ("N", "SAMPEL", "JUMLAH")) and not re.search(r"\b(?:skor|nilai|poin|total)\b", h_raw.lower()) and c_other.get("num_val") is not None:
                                 try:
                                     effective_n = int(round(float(c_other["num_val"])))
                                 except (ValueError, TypeError):
@@ -3009,6 +3112,41 @@ class CellLinker:
                         if abs(int(t_cand.get("page", 1)) - claim_page) <= 2:
                             active_discussion_table_id = t_cand.get("table_id")
                             break
+
+            # Perbarui konteks paragraf (Variabel + Pretest/Posttest) dari kalimat pembuka meskipun tidak berisi angka
+            _cl_low = claim_text.lower()
+            _detected_phase = None
+            if re.search(r"\b(?:posttest|setelah\s+(?:adanya\s+)?perlakuan|sesudah\s+perlakuan|skala\s+akhir)\b", _cl_low):
+                _detected_phase = "Posttest"
+            elif re.search(r"\b(?:pretest|sebelum\s+(?:mendapatkan\s+)?perlakuan|skala\s+awal)\b", _cl_low):
+                _detected_phase = "Pretest"
+            _detected_var = None
+            for _tbl_ctx in tables:
+                if abs(int(_tbl_ctx.get("page", 1)) - claim_page) <= 2:
+                    for _r_ctx in _tbl_ctx.get("rows", []):
+                        if not _r_ctx:
+                            continue
+                        _rl = str(_r_ctx[0].get("row_label") or "").strip()
+                        if "-" in _rl:
+                            _v_part = _rl.split("-")[0].strip()
+                            if len(_v_part) >= 4 and _v_part.lower() not in ("pretest", "posttest", "skala awal", "skala akhir"):
+                                if re.search(r"\b" + re.escape(_v_part.lower()) + r"\b", _cl_low):
+                                    _detected_var = _v_part
+                                    break
+                    if _detected_var:
+                        break
+            if _detected_var or _detected_phase:
+                _prev_ctx = discourse_cache[-1] if discourse_cache else ""
+                _prev_parts = [p.strip() for p in _prev_ctx.split("-")] if "-" in _prev_ctx else []
+                _cur_var = _detected_var or (_prev_parts[0] if len(_prev_parts) >= 2 else "")
+                _cur_phase = _detected_phase or (_prev_parts[1] if len(_prev_parts) >= 3 else "")
+                _ctx_parts = [p for p in (_cur_var, _cur_phase) if p]
+                if _ctx_parts:
+                    _ctx_tag = " - ".join(_ctx_parts)
+                    if _ctx_tag not in discourse_cache:
+                        discourse_cache.append(_ctx_tag)
+                        if len(discourse_cache) > 5:
+                            discourse_cache.pop(0)
 
             # Filter semantik: lewati kalimat teori murni, sitasi, definisi uji, skala Likert tanpa data tabel
             if is_non_data_sentence(claim_text):

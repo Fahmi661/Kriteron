@@ -33,6 +33,9 @@ STAT_TYPES = (
     "P_VALUE",
     "STAT_TEST",
     "PERCENTAGE",
+    "ERROR_DF",
+    "HYPOTHESIS_DF",
+    "SUM",
 )
 
 # Pola pendeteksi Jenis Statistik di dalam kalimat paragraf Bab IV (diurutkan dari paling spesifik)
@@ -95,10 +98,16 @@ TEXT_STAT_PATTERNS: Dict[str, List[str]] = {
         r"nilai\s+signifikansi(?:\s+sebesar|\s+adalah|\s*=)?",
         r"tingkat\s+signifikansi(?:\s+sebesar|\s+adalah|\s*=)?",
         r"asymp\.?\s*sig\.?(?:\s*\(2-tailed\))?",
-        r"\bsig\.?(?:\s*\(2-tailed\))?(?:\s+sebesar|\s+adalah|\s*=)?",
+        r"\bsig\.?(?:\s*\(\s*2\s*-?\s*tailed\s*\))?(?:\s+sebesar|\s+adalah|\s*=)?",
         r"\bp\s*-?\s*value(?:\s+sebesar|\s+adalah|\s*=)?",
         r"\bprob(?:abilitas|\.)?(?:\s+sebesar|\s+adalah|\s*=)?",
         r"\bp\s*[=<]\s*",
+    ],
+    "ERROR_DF": [
+        r"(?:nilai\s+)?error\s*df(?:\s+sebesar|\s+adalah|\s+senilai|\s*=)?",
+    ],
+    "HYPOTHESIS_DF": [
+        r"(?:nilai\s+)?hypothesis\s*df(?:\s+sebesar|\s+adalah|\s+senilai|\s*=)?",
     ],
     "STAT_TEST": [
         r"\bt\s*-?\s*hitung(?:\s+sebesar|\s+adalah|\s*=)?",
@@ -106,6 +115,8 @@ TEXT_STAT_PATTERNS: Dict[str, List[str]] = {
         r"nilai\s+t(?:\s+sebesar|\s+adalah|\s*=)",
         r"\bf\s*-?\s*hitung(?:\s+sebesar|\s+adalah|\s*=)?",
         r"\bf\s+hitung(?:\s+sebesar|\s+adalah|\s*=)?",
+        r"(?:data\s+)?nilai\s+f(?:\s+sebesar|\s+adalah|\s*=)",
+        r"\bf\s+sebesar\b",
         r"test\s+statistic",
     ],
     "PERCENTAGE": [
@@ -116,12 +127,15 @@ TEXT_STAT_PATTERNS: Dict[str, List[str]] = {
 
 # Pola pencocokan Header Kolom pada Tabel PDF (SPSS / EViews / Tabel Manual)
 COLUMN_HEADER_SYNONYMS: Dict[str, List[str]] = {
-    "N": ["n", "valid n", "valid n (listwise)", "jumlah", "sampel", "observasi", "frekuensi", "f"],
+    "ERROR_DF": ["error df", "df error", "df2", "df 2"],
+    "HYPOTHESIS_DF": ["hypothesis df", "df hypothesis", "df1", "df 1"],
+    "SUM": ["jumlah skor", "total skor", "jumlah nilai", "total nilai", "total poin", "jumlah poin"],
+    "N": ["n", "valid n", "valid n (listwise)", "jumlah sampel", "jumlah responden", "jumlah siswa", "jumlah subjek", "jumlah observasi", "jumlah data", "sampel", "observasi", "frekuensi", "f"],
     "MINIMUM": ["minimum", "min", "min.", "nilai terendah", "terendah", "nilai minimum", "skor terendah"],
     "MAXIMUM": ["maximum", "max", "max.", "maksimum", "nilai tertinggi", "tertinggi", "nilai maksimum", "skor tertinggi"],
     "MEAN": ["mean", "rata-rata", "rata - rata", "rerata", "average", "skor rata-rata", "mean score"],
     "STD_DEV": ["std. deviation", "std deviation", "std. dev.", "std. dev", "sd", "standar deviasi", "simpangan baku"],
-    "P_VALUE": ["sig.", "sig", "sig. (2-tailed)", "asymp. sig. (2-tailed)", "p-value", "p value", "prob.", "prob", "signifikansi"],
+    "P_VALUE": ["sig.", "sig", "sig. (2-tailed)", "sig. (2 tailed)", "asymp. sig. (2-tailed)", "p-value", "p value", "prob.", "prob", "signifikansi"],
     "STAT_TEST": ["t", "f", "z", "t-hitung", "f-hitung", "t-statistic", "f-statistic", "test statistic", "hitung"],
     "PERCENTAGE": ["%", "persentase", "percent", "valid percent", "cumulative percent", "proporsi"],
 }
@@ -318,6 +332,20 @@ def classify_column_header(col_header: str) -> Tuple[Optional[str], float]:
     # agar tidak pernah membajak P_VALUE ('sig') maupun CORRELATION/STAT_TEST empiris!
     if re.search(r"\b(?:[rtfz]\s*[-_]?\s*(?:tabel|table)|nilai\s+kritis|critical\s+value)\b", leaf):
         return None, 0.0
+
+    # Hard guard: 'Jumlah Skor' / 'Total Skor' / 'Jumlah Nilai' adalah total skor (SUM), BUKAN ukuran sampel N!
+    if re.search(r"\b(?:jumlah|total)\s+(?:skor|nilai|poin|angka|bobot)\b", h_clean):
+        return "SUM", 1.0
+
+    # Bare exact header 'jumlah' (tanpa kata 'skor/nilai') tetap diizinkan sebagai N
+    if leaf == "jumlah":
+        return "N", 0.95
+
+    # Bedakan huruf besar 'F' (F-statistic SPSS: Levene/ANOVA/MANOVA) vs huruf kecil 'f' (frekuensi/N)
+    raw_segments = [seg.strip() for seg in re.sub(r"\s+", " ", col_header.strip()).split("::") if seg.strip()]
+    raw_leaf = raw_segments[-1] if raw_segments else col_header.strip()
+    if raw_leaf == "F" or leaf == "levene statistic":
+        return "STAT_TEST", 1.0
 
     for target in (leaf, h_clean):
         for stat_type, synonyms in COLUMN_HEADER_SYNONYMS.items():
@@ -671,7 +699,7 @@ def extract_quad_tuples_from_sentence(
             best_dist = 9999
             blocked_right_words = (
                 "artinya", "yaitu", "dapat", "selisih", "dibanding", "sedangkan",
-                "sehingga", "karena", "dengan", "diketahui", "menunjukkan", "memiliki", "memperoleh",
+                "sehingga", "karena", "dengan", "dan", "serta", "diketahui", "menunjukkan", "memiliki", "memperoleh",
             )
             for st_start, st_end, st_type in stat_mentions:
                 if st_start >= c_end:
@@ -696,10 +724,13 @@ def extract_quad_tuples_from_sentence(
         if best_stat is None:
             continue
 
-        # Kolom Sig./p-value SPSS selalu berupa desimal probabilitas [0, 1], TIDAK PERNAH ditulis '5%' / '1%' / '10%'!
-        # Persentase seperti '5%' yang terikat ke P_VALUE pasti merupakan taraf kesalahan alpha (α = 5%).
-        if best_stat == "P_VALUE" and is_pct and round(val, 4) in (1.0, 5.0, 10.0):
-            continue
+        # Kolom Sig./p-value SPSS selalu berupa desimal probabilitas [0, 1], TIDAK PERNAH ditulis '5%' / '1%' / '10%'
+        # dan TIDAK PERNAH bernilai di luar [0, 1] (misal Error df = 49,000 tidak boleh terbaca sebagai P_VALUE)!
+        if best_stat == "P_VALUE":
+            if is_pct and round(val, 4) in (1.0, 5.0, 10.0):
+                continue
+            if val < 0.0 or val > 1.0:
+                continue
 
         prev_num_end = c_end
         if chosen_stat_span is not None:
@@ -1116,10 +1147,12 @@ def check_rounding_and_truncation(
         return "VALID_ROUNDED", effective_cell, lower_bound, upper_bound
 
     # 3. Cek kecocokan sebaliknya jika tabel yang dibulatkan lebih pendek dari klaim
+    # Hindari false match saat sel bilangan bulat murni (cell_decimals == 0, mis. df1=1) dicocokkan dengan desimal (mis. 0,856)
     if cell_decimals < claim_decimals:
-        cell_half = 0.5 * (10.0 ** (-cell_decimals))
-        if (effective_cell - cell_half - eps) <= claim_val <= (effective_cell + cell_half + eps):
-            return "VALID_ROUNDED", effective_cell, effective_cell - cell_half, effective_cell + cell_half
+        if not (cell_decimals == 0 and claim_decimals >= 2 and abs(claim_val - effective_cell) > 0.05):
+            cell_half = 0.5 * (10.0 ** (-cell_decimals))
+            if (effective_cell - cell_half - eps) <= claim_val <= (effective_cell + cell_half + eps):
+                return "VALID_ROUNDED", effective_cell, effective_cell - cell_half, effective_cell + cell_half
 
     # 4. Cek pemotongan desimal (Truncation / Flooring)
     factor = 10.0 ** claim_decimals
@@ -1219,8 +1252,8 @@ def verify_quad_tuple_against_table(
             s_text_lower[max(0, raw_num_pos - 45):min(len(s_text_lower), raw_num_pos + len(str(quad.raw_number_str)) + 25)]
             if raw_num_pos != -1 else s_text_lower
         )
-        wants_f_test = bool(re.search(r"\b(?:f[\s\-]*hitung|uji\s+f|simultan)\b", local_stat_win) or ("simultan" in s_text_lower and "parsial" not in local_stat_win))
-        wants_t_test = bool(re.search(r"\b(?:t[\s\-]*hitung|uji\s+t|parsial)\b", local_stat_win))
+        wants_f_test = bool(re.search(r"\b(?:f[\s\-]*hitung|uji\s+f|nilai\s+f|f\s+sebesar|f\s*[=:]|simultan)\b", local_stat_win) or ("simultan" in s_text_lower and "parsial" not in local_stat_win))
+        wants_t_test = bool(re.search(r"\b(?:t[\s\-]*hitung|uji\s+t|nilai\s+t|t\s+sebesar|t\s*[=:]|parsial)\b", local_stat_win))
 
         for c_idx, col_name, c_score in col_candidates:
             c_lower = col_name.lower()
@@ -1234,6 +1267,15 @@ def verify_quad_tuple_against_table(
                     bonus -= 0.50
                 elif re.search(rf"\b{re.escape(k2)}\b", c_lower) and re.search(rf"\b{re.escape(k1)}\b", s_text_lower) and not re.search(rf"\b{re.escape(k2)}\b", s_text_lower):
                     bonus -= 0.50
+            if quad.stat_type == "P_VALUE":
+                wants_2tailed = bool(re.search(r"2\s*-?\s*tailed", local_stat_win))
+                is_2tailed_col = bool(re.search(r"2\s*-?\s*tailed", c_leaf))
+                if wants_2tailed and is_2tailed_col:
+                    bonus += 0.65
+                elif wants_2tailed and not is_2tailed_col:
+                    bonus -= 0.50
+                elif not wants_2tailed and is_2tailed_col:
+                    bonus -= 0.35
             if quad.stat_type == "STAT_TEST":
                 is_f_col = bool(c_leaf in ("f", "f hitung", "f-hitung") or re.search(r"\bf[\s\-]*hitung\b", c_leaf))
                 is_t_col = bool(c_leaf in ("t", "t hitung", "t-hitung") or re.search(r"\bt[\s\-]*hitung\b", c_leaf))
@@ -1460,6 +1502,8 @@ def verify_quad_tuple_against_table(
         if other_parsed is None:
             continue
         other_val, other_dec, _ = other_parsed
+        if other_dec == 0 and quad.decimal_places >= 2 and abs(quad.numeric_value - other_val) > 0.01:
+            continue
         other_verdict, _, _, _ = check_rounding_and_truncation(
             claim_val=quad.numeric_value,
             claim_decimals=quad.decimal_places,
