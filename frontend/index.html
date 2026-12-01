@@ -3,10 +3,10 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>LOCUS: Cursor for Scientific Integrity · Audit Dokumen Ilmiah Deterministik</title>
+    <title>Kriteron · Audit Integritas Dokumen Ilmiah Deterministik</title>
     <link rel="stylesheet" href="styles.css">
     <link rel="stylesheet" href="/app/styles.css">
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🔬</text></svg>">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 276 326'%3E%3Cg fill='%23111111'%3E%3Cpolygon points='0,0 21,39 111,80 138,106 165,80 255,39 276,0 158,54 138,74 118,54'/%3E%3Cpolygon points='0,56 0,70 88,156 124,120 109,104 87,125 25,63'/%3E%3Cpolygon points='276,56 251,63 189,125 167,104 152,120 188,156 276,70'/%3E%3Crect x='117.5' y='150' width='41' height='41'/%3E%3Cpolygon points='0,98 0,129 138,267 276,129 276,98 138,236'/%3E%3Cpolygon points='0,157 0,188 138,326 276,188 276,157 138,295'/%3E%3C/g%3E%3C/svg%3E">
     <style id="notion-landing-styles">
     /* Forensic Engine Modal Styles - 100% Offline Local CSS */
     .font-mono-data {
@@ -34,7 +34,7 @@
       width: 100%;
       max-width: 550px;
       background: #ffffff;
-      border-radius: 18px;
+      border-radius: 10px;
       border: 1px solid rgba(226, 232, 240, 0.9);
       box-shadow: 0 24px 64px -12px rgba(15, 23, 42, 0.22), 0 2px 8px rgba(0, 0, 0, 0.04);
       display: flex;
@@ -63,13 +63,13 @@
       height: 42px;
       min-width: 42px;
       border-radius: 12px;
-      background: linear-gradient(135deg, #eff6ff 0%, #e0e7ff 100%);
-      border: 1px solid #c7d2fe;
+      background: #F5F4F0;
+      border: 1px solid #E4E2DC;
       display: flex;
       align-items: center;
       justify-content: center;
-      color: #2563eb;
-      box-shadow: 0 2px 5px rgba(37, 99, 235, 0.08);
+      color: #111111;
+      box-shadow: none;
     }
     .modal-title-wrap h2,
     #modalTitle {
@@ -120,7 +120,7 @@
       align-items: center;
       justify-content: center;
       cursor: pointer;
-      transition: all 150ms ease;
+      transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
       padding: 0;
     }
     .btn-modal-close:hover,
@@ -156,9 +156,9 @@
       font-family: 'JetBrains Mono', ui-monospace, monospace;
       font-size: 12.5px;
       font-weight: 600;
-      color: #2563eb;
-      background: #eff6ff;
-      border: 1px solid #bfdbfe;
+      color: #111111;
+      background: #F2F1EC;
+      border: 1px solid #DDD8CC;
       padding: 2px 9px;
       border-radius: 9999px;
     }
@@ -174,7 +174,7 @@
     .progress-bar-fill,
     #progressBarFill {
       height: 100%;
-      background: linear-gradient(90deg, #2563eb 0%, #3b82f6 50%, #60a5fa 100%);
+      background: #111111;
       border-radius: 9999px;
       transition: width 350ms cubic-bezier(0.16, 1, 0.3, 1);
     }
@@ -215,15 +215,15 @@
       gap: 14px;
       padding: 8px 10px;
       border-radius: 10px;
-      transition: all 180ms ease;
+      transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease;
       position: relative;
       box-sizing: border-box;
       width: 100%;
     }
     .timeline-row.active,
     .step-item.active {
-      background: #f0f7ff;
-      border: 1px solid #dbeafe;
+      background: #F7F6F2;
+      border: 1px solid #E4E2DC;
     }
     .timeline-indicator-col {
       width: 22px;
@@ -273,8 +273,8 @@
     .locus-spinner {
       width: 20px;
       height: 20px;
-      border: 2.5px solid rgba(37, 99, 235, 0.2);
-      border-top-color: #2563eb;
+      border: 2.5px solid rgba(17, 17, 17, 0.14);
+      border-top-color: #111111;
       border-radius: 50%;
       animation: locusSpin 0.75s linear infinite;
       box-sizing: border-box;
@@ -390,7 +390,7 @@
       padding: 6px 14px;
       border-radius: 7px;
       cursor: pointer;
-      transition: all 120ms ease;
+      transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
       box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
     }
     .btn-cancel-audit:hover,
@@ -402,35 +402,35 @@
 
     /* NOTION DESIGN TOKENS */
     :root {
-      --bg: #ffffff;
-      --bg-warm: #fbfbfa;
-      --bg-subtle: #f7f6f5;
+      --bg: #F7F6F2;
+      --bg-warm: #F7F6F2;
+      --bg-subtle: #EFECE6;
       --surface: #ffffff;
       --surface-hover: #efefee;
       
-      --text: #050505;
-      --text-heading: #121212;
+      --text: #111111;
+      --text-heading: #111111;
       --text-muted: #5f6368;
       --text-subtle: #787774;
       --text-faint: #9b9a97;
       
-      --border: #e9e9e8;
-      --border-dark: #d3d3d1;
+      --border: #E4E2DC;
+      --border-dark: #CBC7BC;
       --border-soft: rgba(0, 0, 0, 0.06);
 
-      --blue: #0075de;
-      --blue-hover: #0060b8;
-      --blue-light: #e8f3fc;
-      --rose: #eb5757;
-      --rose-soft: #fdebec;
-      --amber: #dfab01;
-      --amber-soft: #fbf3db;
-      --emerald: #0f7b6c;
-      --emerald-soft: #edf6f4;
+      --blue: #111111;
+      --blue-hover: #292524;
+      --blue-light: #F2F1EC;
+      --rose: #B91C1C;
+      --rose-soft: #FEF2F2;
+      --amber: #B45309;
+      --amber-soft: #FFFBEB;
+      --emerald: #15803D;
+      --emerald-soft: #F0FDF4;
       --purple: #9065b0;
       --purple-soft: #f6f3f9;
-      --pill-peach: #faece5;
-      --pill-peach-dot: #e96b35;
+      --pill-peach: #EFECE5;
+      --pill-peach-dot: #111111;
 
       --radius-sm: 4px;
       --radius-btn: 6px;
@@ -490,7 +490,7 @@
       position: sticky;
       top: 0;
       z-index: 100;
-      background: rgba(255, 255, 255, 0.94);
+      background: rgba(247, 246, 242, 0.94);
       backdrop-filter: blur(10px);
       -webkit-backdrop-filter: blur(10px);
       border-bottom: 1px solid var(--border);
@@ -530,16 +530,16 @@
       align-items: center;
       justify-content: center;
       font-family: var(--font-sans);
-      font-weight: 700;
+      font-weight: 600;
       font-size: 13px;
       letter-spacing: -0.05em;
     }
 
     .nav-brand-title {
       font-weight: 600;
-      font-size: 15px;
-      letter-spacing: -0.02em;
-      color: var(--text);
+      font-size: 16px;
+      letter-spacing: -0.025em;
+      color: #111111;
     }
 
     .nav-links {
@@ -582,7 +582,7 @@
       text-decoration: none;
       cursor: pointer;
       border: 1px solid transparent;
-      transition: all 120ms ease;
+      transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
       white-space: nowrap;
     }
 
@@ -631,14 +631,14 @@
 
     /* 2. NOTION HERO */
     .hero-section {
-      padding: 84px 0 96px;
+      padding: 80px 0 96px;
       text-align: center;
-      background: radial-gradient(circle at 50% 10%, rgba(247, 246, 245, 0.6) 0%, #ffffff 80%);
+      background: #F7F6F2;
     }
 
     .hero-headline {
       font-size: clamp(38px, 5.8vw, 68px);
-      font-weight: 700;
+      font-weight: 600;
       line-height: 1.12;
       letter-spacing: -0.035em;
       color: var(--text-heading);
@@ -650,23 +650,16 @@
     .notion-pill-highlight {
       display: inline-flex;
       align-items: center;
-      gap: 8px;
-      background: var(--pill-peach);
-      color: var(--text-heading);
-      padding: 2px 14px 4px 10px;
-      border-radius: var(--radius-pill);
-      box-shadow: inset 0 0 0 1px rgba(233, 107, 53, 0.15);
+      background: #ECEAE3;
+      color: #111111;
+      padding: 0 12px 4px 12px;
+      border-radius: 8px;
       white-space: nowrap;
       vertical-align: baseline;
-      transform: translateY(-2px);
     }
 
     .notion-pill-dot {
-      width: 14px;
-      height: 14px;
-      border-radius: 50%;
-      background: var(--pill-peach-dot);
-      display: inline-block;
+      display: none;
     }
 
     .hero-subtitle {
@@ -994,12 +987,12 @@
 
     /* 3. SECTION GENERAL */
     .section {
-      padding: 100px 0;
+      padding: 96px 0;
       border-top: 1px solid var(--border);
     }
 
     .section-header {
-      margin-bottom: 44px;
+      margin-bottom: 40px;
     }
 
     .section-eyebrow {
@@ -1009,12 +1002,12 @@
       color: var(--text-subtle);
       margin-bottom: 8px;
       display: block;
-      text-transform: uppercase;
+      text-transform: none;
     }
 
     .section-heading {
       font-size: clamp(28px, 3.6vw, 42px);
-      font-weight: 700;
+      font-weight: 600;
       letter-spacing: -0.03em;
       line-height: 1.18;
       color: var(--text-heading);
@@ -1035,7 +1028,7 @@
       display: flex;
       flex-direction: column;
       box-shadow: var(--shadow-card);
-      transition: all 180ms ease;
+      transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease;
     }
 
     .preset-card:hover {
@@ -1057,7 +1050,7 @@
 
     .visual-amber { background: #fdfaf2; }
     .visual-rose { background: #fdf5f5; }
-    .visual-blue { background: #f5f8fd; }
+    .visual-blue { background: #F4F3EE; }
 
     .preset-body {
       padding: 24px 28px 28px;
@@ -1070,7 +1063,7 @@
       display: inline-flex;
       align-items: center;
       padding: 2px 8px;
-      border-radius: var(--radius-pill);
+      border-radius: 4px;
       font-size: 11px;
       font-weight: 500;
       margin-bottom: 12px;
@@ -1079,7 +1072,7 @@
 
     .badge-amber { background: var(--amber-soft); color: #8a6400; border: 1px solid rgba(223, 171, 1, 0.25); }
     .badge-rose { background: var(--rose-soft); color: var(--rose); border: 1px solid rgba(235, 87, 87, 0.25); }
-    .badge-blue { background: var(--blue-light); color: var(--blue); border: 1px solid rgba(0, 117, 222, 0.25); }
+    .badge-blue { background: #F2F1EC; color: #111111; border: 1px solid #D6D3CB; }
 
     .preset-title {
       font-size: 17px;
@@ -1212,7 +1205,7 @@
       flex-direction: column;
       justify-content: space-between;
       gap: 12px;
-      transition: all 120ms ease;
+      transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
     }
 
     .solver-card:hover {
@@ -1245,7 +1238,7 @@
       font-size: 10.5px;
       font-weight: 500;
       padding: 2px 7px;
-      border-radius: var(--radius-pill);
+      border-radius: 4px;
       white-space: nowrap;
     }
 
@@ -1255,15 +1248,15 @@
 
     /* 7. NOTION BOTTOM CTA */
     .cta-section {
-      padding: 120px 0;
+      padding: 96px 0;
       border-top: 1px solid var(--border);
       text-align: center;
-      background: #ffffff;
+      background: #F7F6F2;
     }
 
     .cta-title {
       font-size: clamp(34px, 5vw, 52px);
-      font-weight: 700;
+      font-weight: 600;
       letter-spacing: -0.035em;
       color: var(--text-heading);
       margin-bottom: 24px;
@@ -1279,10 +1272,10 @@
     /* 8. NOTION FOOTER */
     .footer {
       border-top: 1px solid var(--border);
-      padding: 60px 0 40px;
+      padding: 56px 0 36px;
       color: var(--text-subtle);
       font-size: 13px;
-      background: #ffffff;
+      background: #FFFFFF;
     }
 
     .footer-top {
@@ -1403,12 +1396,10 @@
 <header class="navbar-wrapper">
  <div class="container navbar">
   <div class="nav-left">
-   <a aria-label="LOCUS Beranda" class="nav-brand" href="#" onclick="navigateTo('landing'); return false;">
-    <div class="nav-logo-box">
-     L
-    </div>
+   <a aria-label="Kriteron Beranda" class="nav-brand" href="#" onclick="navigateTo('landing'); return false;">
+    <svg width="18" height="21" viewBox="0 0 276 326" fill="currentColor" aria-hidden="true"><polygon points="0,0 21,39 111,80 138,106 165,80 255,39 276,0 158,54 138,74 118,54"/><polygon points="0,56 0,70 88,156 124,120 109,104 87,125 25,63"/><polygon points="276,56 251,63 189,125 167,104 152,120 188,156 276,70"/><rect x="117.5" y="150" width="41" height="41"/><polygon points="0,98 0,129 138,267 276,129 276,98 138,236"/><polygon points="0,157 0,188 138,326 276,188 276,157 138,295"/></svg>
     <span class="nav-brand-title">
-     LOCUS
+     Kriteron
     </span>
    </a>
    <nav aria-label="Menu Navigasi Utama" class="nav-links">
@@ -1428,10 +1419,7 @@
   </div>
   <div class="nav-actions">
    <input accept=".pdf" id="pdf-file-input" style="display: none;" type="file"/>
-   <span class="version-badge" id="engineVersionBadge" style="font-family: 'JetBrains Mono', monospace; font-size: 11px; padding: 4px 9px; border-radius: 9999px; background: rgba(0, 117, 222, 0.08); color: #0075de; font-weight: 600; border: 1px solid rgba(0, 117, 222, 0.25); display: inline-flex; align-items: center; gap: 5px; margin-right: 4px;">
-    <span style="width: 6px; height: 6px; border-radius: 50%; background: #10b981;"></span>
-    LOCUS Engine v3.5-grounded
-   </span>
+   <span class="version-badge" id="engineVersionBadge" style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #78716C; font-weight: 400; padding: 0 8px;">v3.5 · Offline</span>
    <button class="btn btn-ghost" onclick="triggerPdfUpload()">
     <svg fill="none" height="14" stroke="currentColor" stroke-width="2" style="margin-right: 6px;" viewbox="0 0 24 24" width="14">
      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4">
@@ -1470,7 +1458,7 @@
         <span class="notion-pill-highlight">
 <span class="notion-pill-dot"></span>
 <span>deterministik</span>
-</span>.
+</span>
       </h1>
 <p class="hero-subtitle">
         Cursor untuk integritas riset. Membuktikan konsistensi numerik tabel dan validitas inferensi statistik 100% offline tanpa halusinasi LLM.
@@ -1512,7 +1500,7 @@
 </div>
 <!-- Window Body: Live Demo Animation -->
 <div class="window-body" style="display: block !important; padding: 0 !important; background: #fafaf9; overflow: hidden; line-height: 0;">
-<img alt="LOCUS Studio Live Demo" onerror="if(this.src!=='LOCUS_demo.gif')this.src='LOCUS_demo.gif'" src="/app/LOCUS_demo.gif" style="width: 100%; height: auto; display: block; border-radius: 0 0 var(--radius-window) var(--radius-window); object-fit: contain;"/>
+<img alt="Kriteron Studio Live Demo" onerror="if(this.src!=='LOCUS_demo.gif')this.src='LOCUS_demo.gif'" src="/app/LOCUS_demo.gif" style="width: 100%; height: auto; display: block; border-radius: 0 0 var(--radius-window) var(--radius-window); object-fit: contain;"/>
 </div>
 </div>
 </div>
@@ -1530,7 +1518,7 @@
 <article class="preset-card">
 <div class="preset-visual visual-amber">
 <div style="text-align: center;">
-<span class="mono" style="font-size: 22px; font-weight: 700; color: #a17300;">RMSE 3.45 ↑</span>
+<span class="mono" style="font-size: 22px; font-weight: 600; color: #a17300;">RMSE 3.45 ↑</span>
 <div style="font-size: 11.5px; color: var(--text-subtle); margin-top: 4px;">vs Baseline 2.67 (Inversi Arah)</div>
 </div>
 </div>
@@ -1552,7 +1540,7 @@
 <article class="preset-card">
 <div class="preset-visual visual-rose">
 <div style="text-align: center;">
-<span class="mono" style="font-size: 22px; font-weight: 700; color: var(--rose);">p = 0,012 &lt; 0,05</span>
+<span class="mono" style="font-size: 22px; font-weight: 600; color: var(--rose);">p = 0,012 &lt; 0,05</span>
 <div style="font-size: 11.5px; color: var(--text-subtle); margin-top: 4px;">Tolak H₀: Distribusi Tidak Normal</div>
 </div>
 </div>
@@ -1574,7 +1562,7 @@
 <article class="preset-card">
 <div class="preset-visual visual-blue">
 <div style="text-align: center;">
-<span class="mono" style="font-size: 22px; font-weight: 700; color: var(--blue);">p dilaporkan: 0,002</span>
+<span class="mono" style="font-size: 22px; font-weight: 600; color: var(--blue);">p dilaporkan: 0,002</span>
 <div style="font-size: 11.5px; color: var(--text-subtle); margin-top: 4px;">Hitung Ulang SciPy t(28)=2.47: p=0.019</div>
 </div>
 </div>
@@ -1729,7 +1717,7 @@
 
 <section class="cta-section">
 <div class="container">
-<h2 class="cta-title">Buktikan, bukan percaya.</h2>
+<h2 class="cta-title">Buktikan, bukan percaya</h2>
 <div class="cta-actions">
 <button aria-label="Mulai Audit" class="btn btn-primary btn-lg" onclick="navigateTo('studio')">
             Mulai Audit
@@ -1745,9 +1733,9 @@
 <div class="container">
 <div class="footer-top">
 <div class="footer-brand-col">
-<a aria-label="LOCUS Beranda" class="footer-brand" href="#">
-<div class="nav-logo-box" style="width: 20px; height: 20px; font-size: 11px;">L</div>
-<span>LOCUS</span>
+<a aria-label="Kriteron Beranda" class="footer-brand" href="#">
+<svg width="16" height="19" viewBox="0 0 276 326" fill="currentColor" aria-hidden="true"><polygon points="0,0 21,39 111,80 138,106 165,80 255,39 276,0 158,54 138,74 118,54"/><polygon points="0,56 0,70 88,156 124,120 109,104 87,125 25,63"/><polygon points="276,56 251,63 189,125 167,104 152,120 188,156 276,70"/><rect x="117.5" y="150" width="41" height="41"/><polygon points="0,98 0,129 138,267 276,129 276,98 138,236"/><polygon points="0,157 0,188 138,326 276,188 276,157 138,295"/></svg>
+<span>Kriteron</span>
 </a>
 <p class="footer-quote">
             "Audit deterministik untuk kepastian data ilmiah, bebas halusinasi."
@@ -1763,10 +1751,10 @@
 </div>
 <div class="footer-bottom">
 <div>
-          © 2026 LOCUS Labs, Inc. Dibuat untuk Arkavidia 11.0 HMIF ITB
+          © 2026 Kriteron · Dibuat untuk Hackvidia Arkavidia 11.0 HMIF ITB
         </div>
 <div class="footer-locale">
-<span>🌐</span>
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
 <span>Bahasa Indonesia (ID)</span>
 </div>
 </div>
@@ -1889,7 +1877,7 @@
     </div>
 
     <!-- ============================================== -->
-    <!-- LOCUS FORENSIC ENGINE - MODAL PROGRES AUDIT       -->
+    <!-- KRITERON FORENSIC ENGINE - MODAL PROGRES AUDIT    -->
     <!-- ============================================== -->
     <div id="modalOverlay" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modalTitle" style="display: none;">
       <!-- Modal Card (550px Desktop, Bottom Sheet on Mobile) -->

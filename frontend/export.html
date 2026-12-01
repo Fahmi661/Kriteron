@@ -1,0 +1,1376 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kriteron · Ekspor Bukti Audit</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 276 326'%3E%3Cg fill='%23111111'%3E%3Cpolygon points='0,0 21,39 111,80 138,106 165,80 255,39 276,0 158,54 138,74 118,54'/%3E%3Cpolygon points='0,56 0,70 88,156 124,120 109,104 87,125 25,63'/%3E%3Cpolygon points='276,56 251,63 189,125 167,104 152,120 188,156 276,70'/%3E%3Crect x='117.5' y='150' width='41' height='41'/%3E%3Cpolygon points='0,98 0,129 138,267 276,129 276,98 138,236'/%3E%3Cpolygon points='0,157 0,188 138,326 276,188 276,157 138,295'/%3E%3C/g%3E%3C/svg%3E">
+  <style>
+    /* Kriteron Export Studio — 100% Offline Local CSS (Swiss Academic-Forensic, 4px Grid) */
+    :root {
+      --bg-canvas: #F2F1EC;
+      --bg-subtle: #F7F6F2;
+      --bg-surface: #FFFFFF;
+      --ink-primary: #111111;
+      --ink-secondary: #57534E;
+      --ink-muted: #78716C;
+      --border-hairline: rgba(17, 17, 17, 0.09);
+      --border-strong: rgba(17, 17, 17, 0.18);
+      --fatal: #B91C1C;
+      --fatal-bg: #FEF2F2;
+      --warn: #B45309;
+      --warn-bg: #FFFBEB;
+      --pass: #15803D;
+      --pass-bg: #F0FDF4;
+      --font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      height: 100%;
+      background: var(--bg-canvas);
+      color: var(--ink-primary);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .mono {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Top Bar (52px — matches studio.html) */
+    .top-bar {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      height: 52px;
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border-hairline);
+      padding: 0 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .top-left, .top-right {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--ink-secondary);
+      text-decoration: none;
+      font-size: 12.5px;
+      font-weight: 500;
+      padding: 4px 8px;
+      border-radius: 6px;
+      transition: background-color 120ms ease, color 120ms ease;
+      white-space: nowrap;
+    }
+    .back-link:hover {
+      background: var(--bg-subtle);
+      color: var(--ink-primary);
+    }
+
+    .v-divider {
+      width: 1px;
+      height: 16px;
+      background: var(--border-hairline);
+      flex-shrink: 0;
+    }
+
+    .brand-mark {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      color: var(--ink-primary);
+      white-space: nowrap;
+    }
+
+    .page-title-sep {
+      color: var(--ink-muted);
+      font-weight: 400;
+    }
+
+    .doc-tag {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--ink-secondary);
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-hairline);
+      padding: 2px 8px;
+      border-radius: 4px;
+      max-width: 240px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .offline-meta {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--ink-muted);
+      white-space: nowrap;
+    }
+
+    .btn-ghost {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--bg-surface);
+      color: var(--ink-primary);
+      border: 1px solid var(--border-strong);
+      border-radius: 6px;
+      padding: 6px 12px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 120ms ease, border-color 120ms ease;
+    }
+    .btn-ghost:hover {
+      background: var(--bg-subtle);
+      border-color: var(--ink-primary);
+    }
+
+    /* Dual-Pane Workspace (Left Config 38%, Right Live A4 Preview 62%) */
+    .export-workspace {
+      display: grid;
+      grid-template-columns: minmax(340px, 420px) minmax(0, 1fr);
+      height: calc(100vh - 52px - 32px);
+      overflow: hidden;
+    }
+
+    /* Left Configuration Panel */
+    .config-panel {
+      background: var(--bg-surface);
+      border-right: 1px solid var(--border-hairline);
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 20px;
+      overflow-y: auto;
+      min-height: 0;
+    }
+
+    .config-top {
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    .config-heading h1 {
+      font-size: 20px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      color: var(--ink-primary);
+      line-height: 1.25;
+    }
+
+    .config-heading p {
+      font-size: 12.5px;
+      color: var(--ink-secondary);
+      margin-top: 4px;
+    }
+
+    .section-block {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .section-label {
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--ink-muted);
+    }
+
+    /* Format Cards */
+    .format-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .format-card {
+      border: 1px solid var(--border-hairline);
+      background: var(--bg-surface);
+      border-radius: 8px;
+      padding: 12px;
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      cursor: pointer;
+      transition: background-color 120ms ease, border-color 120ms ease;
+    }
+    .format-card:hover {
+      background: var(--bg-subtle);
+      border-color: var(--border-strong);
+    }
+    .format-card.active {
+      border: 1.5px solid var(--ink-primary);
+      background: var(--bg-subtle);
+    }
+
+    .format-radio {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      border: 1.5px solid var(--border-strong);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+    .format-card.active .format-radio {
+      border-color: var(--ink-primary);
+    }
+    .format-card.active .format-radio::after {
+      content: '';
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--ink-primary);
+    }
+
+    .format-content {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .format-title-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .format-title {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--ink-primary);
+    }
+    .format-card.active .format-title {
+      font-weight: 600;
+    }
+
+    .format-selected-tag {
+      display: none;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 500;
+      color: var(--bg-surface);
+      background: var(--ink-primary);
+      padding: 1px 6px;
+      border-radius: 4px;
+    }
+    .format-card.active .format-selected-tag {
+      display: inline-block;
+    }
+
+    .format-desc {
+      font-size: 12px;
+      color: var(--ink-secondary);
+      margin-top: 2px;
+      line-height: 1.4;
+    }
+
+    /* Checkboxes */
+    .checkbox-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .check-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .check-row input {
+      position: absolute;
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+    .check-box {
+      width: 16px;
+      height: 16px;
+      border-radius: 4px;
+      border: 1.5px solid var(--border-strong);
+      background: var(--bg-surface);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      margin-top: 2px;
+      color: transparent;
+      transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+    }
+    .check-row input:checked + .check-box {
+      background: var(--ink-primary);
+      border-color: var(--ink-primary);
+      color: var(--bg-surface);
+    }
+    .check-label {
+      font-size: 12.5px;
+      color: var(--ink-primary);
+      line-height: 1.4;
+    }
+
+    /* Integrity Summary Table */
+    .meta-card {
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-hairline);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .meta-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 8px 12px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      border-bottom: 1px solid var(--border-hairline);
+    }
+    .meta-row:last-child {
+      border-bottom: none;
+    }
+    .meta-key {
+      color: var(--ink-secondary);
+    }
+    .meta-val {
+      color: var(--ink-primary);
+      font-weight: 500;
+      text-align: right;
+    }
+
+    /* Action Buttons */
+    .config-actions {
+      padding-top: 16px;
+      border-top: 1px solid var(--border-hairline);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .btn-primary-full {
+      width: 100%;
+      background: var(--ink-primary);
+      color: var(--bg-surface);
+      border: 1px solid var(--ink-primary);
+      border-radius: 8px;
+      padding: 10px 16px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: background-color 120ms ease;
+    }
+    .btn-primary-full:hover {
+      background: #292524;
+    }
+
+    .btn-secondary-full {
+      width: 100%;
+      background: var(--bg-surface);
+      color: var(--ink-primary);
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      padding: 9px 16px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: background-color 120ms ease, border-color 120ms ease;
+    }
+    .btn-secondary-full:hover {
+      background: var(--bg-subtle);
+      border-color: var(--ink-primary);
+    }
+
+    /* Right Live Preview Panel */
+    .preview-panel {
+      background: var(--bg-canvas);
+      padding: 24px 32px 48px 32px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+      min-height: 0;
+    }
+
+    .preview-caption {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--ink-muted);
+      text-align: center;
+    }
+
+    /* A4 Archival Certificate Sheet */
+    .certificate-sheet {
+      width: 100%;
+      max-width: 620px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 4px;
+      padding: 32px;
+      box-shadow: 0 2px 6px rgba(17, 17, 17, 0.05), 0 18px 40px -12px rgba(17, 17, 17, 0.12);
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .cert-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border-hairline);
+      gap: 12px;
+    }
+
+    .cert-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      color: var(--ink-primary);
+    }
+
+    .cert-doc-type {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink-secondary);
+      text-align: right;
+    }
+
+    .cert-meta-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px 20px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+    }
+
+    .cert-meta-item {
+      display: flex;
+      gap: 6px;
+      min-width: 0;
+    }
+    .cert-meta-lbl {
+      color: var(--ink-muted);
+      flex-shrink: 0;
+    }
+    .cert-meta-val {
+      color: var(--ink-primary);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* 3 KPI Stat Strip */
+    .cert-kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-hairline);
+      border-radius: 6px;
+      overflow: hidden;
+    }
+    .cert-kpi-cell {
+      padding: 12px 8px;
+      text-align: center;
+      border-right: 1px solid var(--border-hairline);
+    }
+    .cert-kpi-cell:last-child {
+      border-right: none;
+    }
+    .cert-kpi-num {
+      font-family: var(--font-mono);
+      font-size: 22px;
+      font-weight: 600;
+      line-height: 1.15;
+      color: var(--ink-primary);
+    }
+    .cert-kpi-num.is-fatal {
+      color: var(--fatal);
+    }
+    .cert-kpi-num.is-pass {
+      color: var(--pass);
+    }
+    .cert-kpi-lbl {
+      font-size: 11px;
+      color: var(--ink-secondary);
+      margin-top: 4px;
+    }
+
+    /* Findings Summary Table */
+    .cert-section-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-primary);
+      margin-bottom: 8px;
+    }
+
+    .cert-table-wrap {
+      border: 1px solid var(--border-hairline);
+      border-radius: 6px;
+      overflow: hidden;
+    }
+    .cert-table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+      font-size: 11.5px;
+    }
+    .cert-table th {
+      background: var(--bg-subtle);
+      color: var(--ink-secondary);
+      font-family: var(--font-mono);
+      font-weight: 500;
+      font-size: 11px;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border-hairline);
+    }
+    .cert-table td {
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border-hairline);
+      vertical-align: top;
+    }
+    .cert-table tr:last-child td {
+      border-bottom: none;
+    }
+    .cert-table .col-num {
+      font-family: var(--font-mono);
+      color: var(--ink-secondary);
+      white-space: nowrap;
+    }
+    .cert-table .col-status {
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    .status-chip {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 500;
+      padding: 2px 6px;
+      border-radius: 4px;
+    }
+    .status-chip.fatal {
+      background: var(--fatal-bg);
+      color: var(--fatal);
+      border: 1px solid rgba(185, 28, 28, 0.22);
+    }
+    .status-chip.warn {
+      background: var(--warn-bg);
+      color: var(--warn);
+      border: 1px solid rgba(180, 83, 9, 0.22);
+    }
+    .status-chip.pass {
+      background: var(--pass-bg);
+      color: var(--pass);
+      border: 1px solid rgba(21, 128, 61, 0.22);
+    }
+
+    /* Solver Coverage Grid */
+    .solver-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px 16px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-hairline);
+      border-radius: 6px;
+      padding: 12px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink-primary);
+    }
+    .solver-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+    .solver-check {
+      color: var(--pass);
+      font-weight: 600;
+      flex-shrink: 0;
+    }
+
+    .method-note {
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-hairline);
+      border-radius: 6px;
+      padding: 12px;
+      font-size: 11.5px;
+      line-height: 1.55;
+      color: var(--ink-secondary);
+    }
+
+    .recalc-preview {
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-hairline);
+      border-radius: 6px;
+      padding: 12px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      line-height: 1.6;
+      color: var(--ink-primary);
+    }
+
+    /* SHA-256 Receipt Footer */
+    .cert-footer {
+      padding-top: 16px;
+      border-top: 1px solid var(--border-hairline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .hash-block {
+      flex: 1;
+      min-width: 0;
+    }
+    .hash-label {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--ink-muted);
+    }
+    .hash-value {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-primary);
+      word-break: break-all;
+      margin-top: 2px;
+      user-select: all;
+    }
+    .hash-note {
+      font-size: 11.5px;
+      color: var(--ink-secondary);
+      margin-top: 4px;
+    }
+
+    .qr-stamp {
+      width: 56px;
+      height: 56px;
+      border: 1px solid var(--ink-primary);
+      padding: 4px;
+      background: var(--bg-surface);
+      flex-shrink: 0;
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      grid-template-rows: repeat(5, 1fr);
+      gap: 2px;
+    }
+    .qr-dot {
+      background: var(--ink-primary);
+    }
+    .qr-empty {
+      background: transparent;
+    }
+
+    .preview-foot-meta {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink-muted);
+    }
+
+    /* Bottom Status Bar (32px) */
+    .bottom-bar {
+      height: 32px;
+      background: var(--bg-surface);
+      border-top: 1px solid var(--border-hairline);
+      padding: 0 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink-muted);
+    }
+
+    .hidden-block {
+      display: none !important;
+    }
+
+    /* Responsive below 900px */
+    @media (max-width: 900px) {
+      html, body {
+        height: auto;
+        overflow-y: auto;
+      }
+      .export-workspace {
+        grid-template-columns: 1fr;
+        height: auto;
+        overflow: visible;
+      }
+      .config-panel {
+        border-right: none;
+        border-bottom: 1px solid var(--border-hairline);
+      }
+      .preview-panel {
+        padding: 20px 16px 40px 16px;
+      }
+      .cert-meta-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    /* Print A4 Mode: print ONLY the crisp certificate sheet */
+    @media print {
+      body {
+        background: #FFFFFF !important;
+      }
+      .top-bar, .config-panel, .bottom-bar, .preview-caption, .preview-foot-meta {
+        display: none !important;
+      }
+      .export-workspace {
+        display: block !important;
+        height: auto !important;
+        overflow: visible !important;
+      }
+      .preview-panel {
+        padding: 0 !important;
+        background: #FFFFFF !important;
+        overflow: visible !important;
+      }
+      .certificate-sheet {
+        max-width: 100% !important;
+        border: none !important;
+        box-shadow: none !important;
+        padding: 0 !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- Top Bar -->
+  <header class="top-bar">
+    <div class="top-left">
+      <a class="back-link" href="/app/studio.html">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="19" y1="12" x2="5" y2="12"></line>
+          <polyline points="12 19 5 12 12 5"></polyline>
+        </svg>
+        <span>Kembali ke Studio</span>
+      </a>
+      <span class="v-divider"></span>
+      <span class="brand-mark">
+        <svg width="16" height="19" viewBox="0 0 276 326" fill="currentColor" aria-hidden="true">
+          <polygon points="0,0 21,39 111,80 138,106 165,80 255,39 276,0 158,54 138,74 118,54"/>
+          <polygon points="0,56 0,70 88,156 124,120 109,104 87,125 25,63"/>
+          <polygon points="276,56 251,63 189,125 167,104 152,120 188,156 276,70"/>
+          <rect x="117.5" y="150" width="41" height="41"/>
+          <polygon points="0,98 0,129 138,267 276,129 276,98 138,236"/>
+          <polygon points="0,157 0,188 138,326 276,188 276,157 138,295"/>
+        </svg>
+        <span>Kriteron</span>
+        <span class="page-title-sep">·</span>
+        <span>Ekspor Bukti Audit</span>
+      </span>
+      <span class="doc-tag" id="topDocName">Memuat dokumen...</span>
+    </div>
+    <div class="top-right">
+      <span class="offline-meta">100% Lokal (Offline)</span>
+      <button type="button" class="btn-ghost" id="btnCopyHash" onclick="copySha256()">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+        </svg>
+        <span id="copyHashText">Salin hash SHA-256</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Export Workspace -->
+  <div class="export-workspace">
+    <!-- Left Configuration Panel -->
+    <aside class="config-panel">
+      <div class="config-top">
+        <div class="config-heading">
+          <h1>Unduh bukti audit</h1>
+          <p>Pilih format laporan untuk bimbingan atau lampiran sidang.</p>
+        </div>
+
+        <!-- Format Selection -->
+        <div class="section-block">
+          <div class="section-label">Format berkas</div>
+          <div class="format-list" id="format-options">
+            <div class="format-card active" data-format="pdf" onclick="selectFormat(this, 'pdf')">
+              <span class="format-radio" aria-hidden="true"></span>
+              <div class="format-content">
+                <div class="format-title-row">
+                  <span class="format-title">Sertifikat Bukti (.pdf)</span>
+                  <span class="format-selected-tag">Terpilih</span>
+                </div>
+                <p class="format-desc">Ringkasan A4 siap cetak &amp; lampir bersama Turnitin.</p>
+              </div>
+            </div>
+
+            <div class="format-card" data-format="json" onclick="selectFormat(this, 'json')">
+              <span class="format-radio" aria-hidden="true"></span>
+              <div class="format-content">
+                <div class="format-title-row">
+                  <span class="format-title">Bundel Data Lengkap (.json)</span>
+                  <span class="format-selected-tag">Terpilih</span>
+                </div>
+                <p class="format-desc">Koordinat sel, jejak solver, dan tanda tangan SHA-256.</p>
+              </div>
+            </div>
+
+            <div class="format-card" data-format="csv" onclick="selectFormat(this, 'csv')">
+              <span class="format-radio" aria-hidden="true"></span>
+              <div class="format-content">
+                <div class="format-title-row">
+                  <span class="format-title">Daftar Temuan (.csv)</span>
+                  <span class="format-selected-tag">Terpilih</span>
+                </div>
+                <p class="format-desc">Tabel revisi per halaman siap buka di Excel / Sheets.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Privacy & Filter Options -->
+        <div class="section-block">
+          <div class="section-label">Privasi &amp; filter (Zero-PII)</div>
+          <div class="checkbox-list">
+            <label class="check-row">
+              <input type="checkbox" id="chkZeroPii" checked onchange="syncPreviewOptions()">
+              <span class="check-box" aria-hidden="true">
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+              </span>
+              <span class="check-label">Samarkan data pribadi (Nama, NIM, Email, Pembimbing)</span>
+            </label>
+            <label class="check-row">
+              <input type="checkbox" id="chkPatternSummary" checked onchange="syncPreviewOptions()">
+              <span class="check-box" aria-hidden="true">
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+              </span>
+              <span class="check-label">Sertakan ringkasan cakupan solver deterministik</span>
+            </label>
+            <label class="check-row">
+              <input type="checkbox" id="chkRecalcDetails" onchange="syncPreviewOptions()">
+              <span class="check-box" aria-hidden="true">
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+              </span>
+              <span class="check-label">Sertakan rumus rekalkulasi SciPy lengkap</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Integrity Summary -->
+        <div class="section-block">
+          <div class="section-label">Ringkasan integritas</div>
+          <div class="meta-card">
+            <div class="meta-row">
+              <span class="meta-key">Algoritma</span>
+              <span class="meta-val">SHA-256 (Lokal)</span>
+            </div>
+            <div class="meta-row">
+              <span class="meta-key">Privasi PII</span>
+              <span class="meta-val" id="metaPiiStatus">Aktif · Zero-PII</span>
+            </div>
+            <div class="meta-row">
+              <span class="meta-key">Mode eksekusi</span>
+              <span class="meta-val">100% Offline · 0 byte keluar</span>
+            </div>
+            <div class="meta-row">
+              <span class="meta-key">Format aktif</span>
+              <span class="meta-val" id="metaFormatSize">Sertifikat A4 (.pdf)</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Download & Print Actions -->
+      <div class="config-actions">
+        <button type="button" class="btn-primary-full" id="download-btn" onclick="executeDownload()">
+          <span id="downloadBtnLabel">Unduh Sertifikat (.pdf)</span>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="7 10 12 15 17 10"></polyline>
+            <line x1="12" y1="15" x2="12" y2="3"></line>
+          </svg>
+        </button>
+        <button type="button" class="btn-secondary-full" onclick="window.print()">
+          <span>Cetak langsung (A4)</span>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="6 9 6 2 18 2 18 9"></polyline>
+            <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
+            <rect x="6" y="14" width="12" height="8"></rect>
+          </svg>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Right Live A4 Preview Panel -->
+    <main class="preview-panel">
+      <div class="preview-caption">Pratinjau langsung · Sertifikat integritas numerik (A4)</div>
+
+      <article class="certificate-sheet" id="certificateSheet">
+        <!-- Certificate Header -->
+        <div class="cert-header">
+          <div class="cert-brand">
+            <svg width="18" height="21" viewBox="0 0 276 326" fill="currentColor" aria-hidden="true">
+              <polygon points="0,0 21,39 111,80 138,106 165,80 255,39 276,0 158,54 138,74 118,54"/>
+              <polygon points="0,56 0,70 88,156 124,120 109,104 87,125 25,63"/>
+              <polygon points="276,56 251,63 189,125 167,104 152,120 188,156 276,70"/>
+              <rect x="117.5" y="150" width="41" height="41"/>
+              <polygon points="0,98 0,129 138,267 276,129 276,98 138,236"/>
+              <polygon points="0,157 0,188 138,326 276,188 276,157 138,295"/>
+            </svg>
+            <span>Kriteron</span>
+          </div>
+          <div class="cert-doc-type">Bukti Audit Konsistensi Numerik</div>
+        </div>
+
+        <!-- Document Metadata -->
+        <div class="cert-meta-grid">
+          <div class="cert-meta-item">
+            <span class="cert-meta-lbl">Berkas:</span>
+            <span class="cert-meta-val" id="certFilename">bab4_skripsi.pdf</span>
+          </div>
+          <div class="cert-meta-item">
+            <span class="cert-meta-lbl">Waktu audit:</span>
+            <span class="cert-meta-val" id="certElapsed">1,42 dtk (Lokal)</span>
+          </div>
+          <div class="cert-meta-item">
+            <span class="cert-meta-lbl">Penulis:</span>
+            <span class="cert-meta-val" id="certAuthor">[Disamarkan · Zero-PII]</span>
+          </div>
+          <div class="cert-meta-item">
+            <span class="cert-meta-lbl">Tanggal:</span>
+            <span class="cert-meta-val" id="certDate">-</span>
+          </div>
+        </div>
+
+        <!-- 3 KPI Counters -->
+        <div class="cert-kpi-grid">
+          <div class="cert-kpi-cell">
+            <div class="cert-kpi-num" id="kpiTotal">0</div>
+            <div class="cert-kpi-lbl">Total temuan / klaim</div>
+          </div>
+          <div class="cert-kpi-cell">
+            <div class="cert-kpi-num is-fatal" id="kpiReview">0</div>
+            <div class="cert-kpi-lbl">Perlu tinjauan</div>
+          </div>
+          <div class="cert-kpi-cell">
+            <div class="cert-kpi-num is-pass" id="kpiConsistent">0</div>
+            <div class="cert-kpi-lbl">Sesuai tabel</div>
+          </div>
+        </div>
+
+        <!-- Findings Summary Table -->
+        <div>
+          <div class="cert-section-title">Ringkasan temuan utama</div>
+          <div class="cert-table-wrap">
+            <table class="cert-table">
+              <thead>
+                <tr>
+                  <th style="width: 52px;">Hal.</th>
+                  <th style="width: 112px;">Tabel</th>
+                  <th>Jenis temuan</th>
+                  <th style="width: 92px; text-align: right;">Status</th>
+                </tr>
+              </thead>
+              <tbody id="certFindingsBody">
+                <tr>
+                  <td colspan="4" style="text-align: center; color: var(--ink-muted); padding: 16px;">Memuat hasil audit lokal...</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Solver Coverage -->
+        <div id="solverCoverageSection">
+          <div class="cert-section-title">Cakupan solver deterministik</div>
+          <div class="solver-grid" id="certSolverGrid">
+            <div class="solver-item"><span class="solver-check">✓</span><span>Table-Prose Sync</span></div>
+            <div class="solver-item"><span class="solver-check">✓</span><span>Rounding Bound</span></div>
+            <div class="solver-item"><span class="solver-check">✓</span><span>Statcheck CDF (SciPy)</span></div>
+            <div class="solver-item"><span class="solver-check">✓</span><span>Polarity Guard</span></div>
+            <div class="solver-item"><span class="solver-check">✓</span><span>Normality Trap</span></div>
+            <div class="solver-item"><span class="solver-check">✓</span><span>Guarded GRIM / DEBIT</span></div>
+          </div>
+        </div>
+
+        <!-- Optional SciPy Recalculation Trace -->
+        <div id="recalcDetailsSection" class="hidden-block">
+          <div class="cert-section-title">Jejak rekalkulasi SciPy</div>
+          <div class="recalc-preview" id="certRecalcText">
+            Tidak ada formula rekalkulasi tambahan pada sesi ini.
+          </div>
+        </div>
+
+        <!-- Methodology Note -->
+        <div>
+          <div class="cert-section-title">Catatan metodologi</div>
+          <div class="method-note">
+            Pemeriksaan dilakukan secara deterministik menggunakan mesin lokal Kriteron (CPU-only) tanpa transmisi data ke server pihak ketiga. Dokumen ini berfungsi sebagai lampiran verifikasi pra-sidang untuk membantu peninjauan dosen penguji.
+          </div>
+        </div>
+
+        <!-- SHA-256 Receipt Footer -->
+        <div class="cert-footer">
+          <div class="hash-block">
+            <div class="hash-label">Sidik jari SHA-256</div>
+            <div class="hash-value" id="certSha256">Menghitung hash lokal...</div>
+            <div class="hash-note">Tanda terima ini membuktikan hasil audit lokal tanpa unggah ke server luar.</div>
+          </div>
+          <div class="qr-stamp" aria-label="Stempel validasi offline" id="qrStamp"></div>
+        </div>
+      </article>
+
+      <div class="preview-foot-meta">Halaman 1 dari 1 · Siap dicetak langsung pada kertas A4 standar</div>
+    </main>
+  </div>
+
+  <!-- Bottom Status Bar -->
+  <footer class="bottom-bar">
+    <span>Kriteron Engine v3.5 · Deterministic Local Verification</span>
+    <span>SHA-256 Engine Active</span>
+  </footer>
+
+  <script>
+    let currentFormat = 'pdf';
+    let auditPayload = null;
+    let activeSha256 = '';
+
+    function renderStampMatrix(hashStr) {
+      const el = document.getElementById('qrStamp');
+      if (!el) return;
+      el.innerHTML = '';
+      const clean = (hashStr || 'kriteron').replace(/[^0-9a-f]/gi, '');
+      for (let i = 0; i < 25; i++) {
+        const cell = document.createElement('div');
+        const nibble = parseInt(clean[i % clean.length] || 'a', 16);
+        const isCorner = (i === 0 || i === 4 || i === 20 || i === 24 || i === 12);
+        cell.className = (isCorner || nibble % 2 === 0) ? 'qr-dot' : 'qr-empty';
+        el.appendChild(cell);
+      }
+    }
+
+    function selectFormat(el, type) {
+      currentFormat = type;
+      document.querySelectorAll('.format-card').forEach(c => c.classList.remove('active'));
+      el.classList.add('active');
+
+      const btnLabel = document.getElementById('downloadBtnLabel');
+      const metaFmt = document.getElementById('metaFormatSize');
+      if (type === 'pdf') {
+        btnLabel.textContent = 'Unduh Sertifikat (.pdf)';
+        metaFmt.textContent = 'Sertifikat A4 (.pdf)';
+      } else if (type === 'json') {
+        btnLabel.textContent = 'Unduh Bundel Data (.json)';
+        metaFmt.textContent = 'Bundel JSON (.json)';
+      } else {
+        btnLabel.textContent = 'Unduh Daftar Temuan (.csv)';
+        metaFmt.textContent = 'Spreadsheet CSV (.csv)';
+      }
+    }
+
+    function syncPreviewOptions() {
+      const zeroPii = document.getElementById('chkZeroPii').checked;
+      const showSolvers = document.getElementById('chkPatternSummary').checked;
+      const showRecalc = document.getElementById('chkRecalcDetails').checked;
+
+      document.getElementById('certAuthor').textContent = zeroPii ? '[Disamarkan · Zero-PII]' : 'Sesuai metadata naskah';
+      document.getElementById('metaPiiStatus').textContent = zeroPii ? 'Aktif · Zero-PII' : 'Nonaktif';
+      document.getElementById('solverCoverageSection').classList.toggle('hidden-block', !showSolvers);
+      document.getElementById('recalcDetailsSection').classList.toggle('hidden-block', !showRecalc);
+    }
+
+    async function copySha256() {
+      const label = document.getElementById('copyHashText');
+      if (!activeSha256) return;
+      try {
+        await navigator.clipboard.writeText(activeSha256);
+      } catch (e) {
+        const ta = document.createElement('textarea');
+        ta.value = activeSha256;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      label.textContent = 'Hash tersalin';
+      setTimeout(() => { label.textContent = 'Salin hash SHA-256'; }, 1800);
+    }
+
+    function normalizeSeverity(f) {
+      const verdict = String(f.verdict || '').toUpperCase();
+      const sev = String(f.severity || '').toUpperCase();
+      if (verdict.startsWith('PASS') || sev === 'LOW') return 'pass';
+      if (verdict.includes('WARN') || verdict.includes('ROUND') || sev === 'MEDIUM') return 'warn';
+      return 'fatal';
+    }
+
+    function getFindingPage(f) {
+      return (f.claim_source && f.claim_source.page)
+        || f.cell_page
+        || (f.table_evidence && f.table_evidence.page)
+        || (f.table_bbox_norm && f.table_bbox_norm.page)
+        || f.page_number
+        || f.page
+        || '-';
+    }
+
+    function getFindingTableShort(f) {
+      const raw = String(f.table_ref || (f.table_evidence && f.table_evidence.table_id) || f.table_title || '-');
+      const m = raw.match(/Tabel\s*[\w\.]+/i);
+      return m ? m[0] : raw.slice(0, 18);
+    }
+
+    function getFindingDesc(f) {
+      if (f.human_explanation) return String(f.human_explanation);
+      if (f.row_category && f.stat_column) {
+        return `${f.row_category} · ${f.stat_column} (${f.claim_value_display || '?'} vs ${f.table_value_display || '?'})`;
+      }
+      return String(f.title || f.verdict || 'Temuan numerik');
+    }
+
+    function renderAuditData(raw) {
+      auditPayload = raw;
+      const bundle = raw.data || raw.bundle || raw;
+      const resp = raw.response || raw;
+      const findings = Array.isArray(bundle.findings) ? bundle.findings : [];
+      const summary = bundle.summary_counts || {};
+      const filename = raw.filename || bundle.document_id || 'dokumen_audit.pdf';
+      const pageCount = Array.isArray(bundle.page_images) && bundle.page_images.length
+        ? bundle.page_images.length
+        : (bundle.page_dimensions ? Object.keys(bundle.page_dimensions).length : null);
+      const elapsedSec = resp.elapsed_seconds != null
+        ? Number(resp.elapsed_seconds).toFixed(2).replace('.', ',') + ' dtk'
+        : (bundle.processing_time_ms != null ? (bundle.processing_time_ms / 1000).toFixed(2).replace('.', ',') + ' dtk' : 'Lokal');
+      activeSha256 = raw.document_sha256 || bundle.document_sha256 || resp.document_sha256 || '00000000000000000000000000000000';
+
+      document.getElementById('topDocName').textContent = filename;
+      document.getElementById('certFilename').textContent = pageCount ? `${filename} (${pageCount} hal.)` : filename;
+      document.getElementById('certElapsed').textContent = `${elapsedSec} (Lokal)`;
+      document.getElementById('certDate').textContent = new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+      document.getElementById('certSha256').textContent = activeSha256;
+      renderStampMatrix(activeSha256);
+
+      // Compute summary KPIs from real summary_counts (with fallback to findings array)
+      let fatalCount = 0, warnCount = 0, passCount = 0;
+      findings.forEach(f => {
+        const s = normalizeSeverity(f);
+        if (s === 'fatal') fatalCount++;
+        else if (s === 'warn') warnCount++;
+        else passCount++;
+      });
+      const totalClaims = summary.total_claims_checked != null ? summary.total_claims_checked : findings.length;
+      const totalReview = summary.contradiction_or_flip_count != null
+        ? (Number(summary.contradiction_or_flip_count) + Number(summary.warn_rounding_count || 0))
+        : (fatalCount + warnCount);
+      const totalConsistent = summary.pass_count != null ? summary.pass_count : passCount;
+
+      document.getElementById('kpiTotal').textContent = totalClaims;
+      document.getElementById('kpiReview').textContent = totalReview;
+      document.getElementById('kpiConsistent').textContent = totalConsistent;
+
+      // Populate Top Findings Table (Fatal -> Peringatan -> Sesuai, up to 10 rows)
+      const tbody = document.getElementById('certFindingsBody');
+      tbody.innerHTML = '';
+      const order = { fatal: 0, warn: 1, pass: 2 };
+      const sorted = [...findings].sort((a, b) => order[normalizeSeverity(a)] - order[normalizeSeverity(b)]);
+      const topRows = sorted.slice(0, 10);
+
+      if (topRows.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:var(--ink-muted);padding:14px;">Belum ada temuan audit. Jalankan audit PDF di Studio terlebih dahulu.</td></tr>';
+      } else {
+        topRows.forEach(f => {
+          const sev = normalizeSeverity(f);
+          const page = getFindingPage(f);
+          const tbl = getFindingTableShort(f);
+          const desc = getFindingDesc(f);
+          const shortDesc = desc.length > 82 ? desc.slice(0, 79) + '...' : desc;
+          const badgeText = sev === 'fatal' ? 'Fatal' : (sev === 'warn' ? 'Peringatan' : 'Sesuai');
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td class="col-num">${String(page).replace(/</g, '&lt;')}</td>
+            <td class="col-num">${tbl.replace(/</g, '&lt;')}</td>
+            <td>${shortDesc.replace(/</g, '&lt;')}</td>
+            <td class="col-status"><span class="status-chip ${sev}">${badgeText}</span></td>
+          `;
+          tbody.appendChild(tr);
+        });
+      }
+
+      // Update Solver Coverage with real counts
+      const opCounts = {};
+      findings.forEach(f => {
+        const op = String((f.math_and_logic_trace && f.math_and_logic_trace.operation) || f.verdict || 'SYNC').toUpperCase();
+        if (op.includes('GRIM')) opCounts.grim = (opCounts.grim || 0) + 1;
+        else if (op.includes('STATCHECK')) opCounts.stat = (opCounts.stat || 0) + 1;
+        else if (op.includes('POLAR')) opCounts.polar = (opCounts.polar || 0) + 1;
+        else if (op.includes('ROUND')) opCounts.round = (opCounts.round || 0) + 1;
+        else opCounts.sync = (opCounts.sync || 0) + 1;
+      });
+      const solverGrid = document.getElementById('certSolverGrid');
+      if (solverGrid) {
+        solverGrid.innerHTML = `
+          <div class="solver-item"><span class="solver-check">✓</span><span>Table-Prose Sync · ${opCounts.sync || findings.length} klaim</span></div>
+          <div class="solver-item"><span class="solver-check">✓</span><span>Rounding Bound · ${opCounts.round || 0} klaim</span></div>
+          <div class="solver-item"><span class="solver-check">✓</span><span>Statcheck CDF (SciPy) · ${opCounts.stat || 0} klaim</span></div>
+          <div class="solver-item"><span class="solver-check">✓</span><span>Polarity Guard · ${opCounts.polar || 0} klaim</span></div>
+          <div class="solver-item"><span class="solver-check">✓</span><span>Guarded GRIM / DEBIT · ${opCounts.grim || 0} klaim</span></div>
+          <div class="solver-item"><span class="solver-check">✓</span><span>SHA-256 Local Receipt · Aktif</span></div>
+        `;
+      }
+
+      // Populate Recalc Trace from real math_and_logic_trace
+      const recalcLines = sorted
+        .filter(f => f.math_and_logic_trace && (f.math_and_logic_trace.operation || f.math_and_logic_trace.formula))
+        .slice(0, 6)
+        .map(f => {
+          const t = f.math_and_logic_trace;
+          return `${f.finding_id || 'REF'}: ${t.metric_name || ''} [${t.operation || ''}] -> klaim ${f.claim_value_display || '?'} vs tabel ${f.table_value_display || '?'}`;
+        });
+      document.getElementById('certRecalcText').textContent = recalcLines.length
+        ? recalcLines.join('\n')
+        : 'Seluruh pemeriksaan menggunakan toleransi pembulatan eksak (Round-Half-Up) & solver deterministik SciPy.';
+    }
+
+    async function executeDownload() {
+      const zeroPii = document.getElementById('chkZeroPii').checked;
+      const includeSolvers = document.getElementById('chkPatternSummary').checked;
+      const includeRecalc = document.getElementById('chkRecalcDetails').checked;
+      const baseName = (document.getElementById('topDocName').textContent || 'kriteron_audit').replace(/\.pdf$/i, '');
+
+      if (currentFormat === 'pdf') {
+        const btnLabel = document.getElementById('downloadBtnLabel');
+        const origText = btnLabel.textContent;
+        btnLabel.textContent = 'Menyiapkan berkas PDF...';
+        try {
+          const url = `/api/v1/export-pdf?zero_pii=${zeroPii}&include_solvers=${includeSolvers}&include_recalc=${includeRecalc}`;
+          const res = await fetch(url);
+          if (!res.ok) throw new Error('Endpoint PDF belum tersedia');
+          const blob = await res.blob();
+          const objUrl = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = objUrl;
+          a.download = `Sertifikat_Audit_Kriteron_${baseName}.pdf`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(objUrl);
+        } catch (err) {
+          // Fallback to native A4 print dialog if server hasn't been restarted yet
+          window.print();
+        } finally {
+          btnLabel.textContent = origText;
+        }
+        return;
+      }
+
+      if (currentFormat === 'json') {
+        const exportObj = {
+          engine: 'Kriteron Engine v3.5 (Offline)',
+          exported_at: new Date().toISOString(),
+          zero_pii_redacted: zeroPii,
+          document_sha256: activeSha256,
+          data: auditPayload || {}
+        };
+        triggerFileDownload(
+          JSON.stringify(exportObj, null, 2),
+          `${baseName}_kriteron_receipt.json`,
+          'application/json;charset=utf-8'
+        );
+      } else if (currentFormat === 'csv') {
+        const bundle = (auditPayload && (auditPayload.data || auditPayload.bundle || auditPayload)) || {};
+        const findings = Array.isArray(bundle.findings) ? bundle.findings : [];
+        const headers = ['ID', 'Halaman', 'Tabel', 'Baris', 'Kolom', 'Klaim_Naskah', 'Nilai_Tabel', 'Status', 'Verdict', 'Penjelasan'];
+        const rows = findings.map((f, idx) => [
+          f.finding_id || f.id || `F-${idx + 1}`,
+          getFindingPage(f),
+          getFindingTableShort(f),
+          f.row_category || '',
+          f.stat_column || '',
+          f.claim_value_display || '',
+          f.table_value_display || '',
+          normalizeSeverity(f).toUpperCase(),
+          f.verdict || '',
+          getFindingDesc(f).replace(/\r?\n/g, ' ')
+        ].map(v => `"${String(v).replace(/"/g, '""')}"`).join(','));
+        const csvContent = '\uFEFF' + headers.join(',') + '\n' + rows.join('\n');
+        triggerFileDownload(csvContent, `${baseName}_kriteron_temuan.csv`, 'text/csv;charset=utf-8');
+      }
+    }
+
+    function triggerFileDownload(content, filename, mimeType) {
+      const blob = new Blob([content], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    async function initExportPage() {
+      syncPreviewOptions();
+      try {
+        const res = await fetch('/api/v1/latest-audit', { cache: 'no-store' });
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.status !== 'empty' && (data.data || data.bundle)) {
+            renderAuditData(data);
+            return;
+          }
+        }
+      } catch (err) {
+        // Handled below
+      }
+      document.getElementById('topDocName').textContent = 'Belum ada audit aktif';
+      document.getElementById('certFilename').textContent = 'Belum ada dokumen yang diaudit';
+      document.getElementById('certFindingsBody').innerHTML =
+        '<tr><td colspan="4" style="text-align:center;color:var(--ink-muted);padding:16px;">Belum ada hasil audit di server lokal. Unggah & audit PDF di Studio terlebih dahulu.</td></tr>';
+    }
+
+    initExportPage();
+  </script>
+</body>
+</html>

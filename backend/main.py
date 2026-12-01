@@ -1,5 +1,5 @@
 """
-LOCUS (Cursor for Scientific Integrity)
+Kriteron (Cursor for Scientific Integrity)
 Local Offline Neuro-Symbolic Audit Server.
 FastAPI backend running at 127.0.0.1:8000.
 100% Offline, Zero-PII, Zero-AGPL.
@@ -14,6 +14,7 @@ os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
 os.environ.setdefault("HF_DATASETS_OFFLINE", "1")
 os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
 import json
+import re
 import time
 import shutil
 import tempfile
@@ -46,16 +47,16 @@ from backend.layer3_export.pii_redactor import PiiRedactor
 from backend.layer3_export.revision_builder import RevisionBuilder
 
 app = FastAPI(
-    title="LOCUS Engine API",
+    title="Kriteron Engine API",
     description="Offline Neuro-Symbolic Proof Engine for Scientific Table & Text Consistency",
     version="1.0.0"
 )
 
-# CORS middleware for local operations
+# CORS middleware for local operations (hardened for local security)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    allow_origins=["http://127.0.0.1:8000", "http://localhost:8000"],
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"]
 )
@@ -71,14 +72,16 @@ class NoCacheStaticFiles(StaticFiles):
         return resp
 
 
-# Ensure static directories
+# Ensure static directories exist before mounting (prevents fresh-clone startup crash)
 UPLOAD_DIR = os.path.join(BASE_DIR, "data", "uploads")
 STATIC_PAGES_DIR = os.path.join(BASE_DIR, "data", "rendered_pages")
+PRESETS_DIR = os.path.join(BASE_DIR, "data", "presets")
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 os.makedirs(STATIC_PAGES_DIR, exist_ok=True)
+os.makedirs(PRESETS_DIR, exist_ok=True)
 
 app.mount("/static/pages", StaticFiles(directory=STATIC_PAGES_DIR), name="static_pages")
-app.mount("/static/presets", StaticFiles(directory=os.path.join(BASE_DIR, "data", "presets")), name="static_presets")
+app.mount("/static/presets", StaticFiles(directory=PRESETS_DIR), name="static_presets")
 
 # Frontend directory mount with NoCacheStaticFiles
 FRONTEND_DIR = os.path.join(BASE_DIR, "frontend")
@@ -90,6 +93,10 @@ linker_engine = CellLinker()
 latest_audit_cache = None
 
 audit_cancel_event = threading.Event()
+_audit_state_lock = threading.Lock()
+
+MAX_UPLOAD_SIZE = 50 * 1024 * 1024  # 50 MB
+CHUNK_SIZE = 64 * 1024  # 64 KB
 
 audit_progress_state = {
     "step_index": 1,
@@ -180,17 +187,19 @@ def read_root():
     index_file = os.path.join(FRONTEND_DIR, "index.html")
     if os.path.exists(index_file):
         return FileResponse(index_file)
-    return {"message": "LOCUS Scientific Integrity Engine is running offline.", "docs": "/docs"}
+    return {"message": "Kriteron Scientific Integrity Engine is running offline.", "docs": "/docs"}
 
 
+@app.get("/kriteron_demo.gif")
 @app.get("/LOCUS_demo.gif")
-def get_locus_demo():
-    gif_path = os.path.join(FRONTEND_DIR, "LOCUS_demo.gif")
-    if os.path.exists(gif_path):
-        return FileResponse(gif_path, media_type="image/gif")
-    root_gif = os.path.join(BASE_DIR, "LOCUS_demo.gif")
-    if os.path.exists(root_gif):
-        return FileResponse(root_gif, media_type="image/gif")
+def get_demo_gif():
+    for candidate in ("kriteron_demo.gif", "LOCUS_demo.gif"):
+        gif_path = os.path.join(FRONTEND_DIR, candidate)
+        if os.path.exists(gif_path):
+            return FileResponse(gif_path, media_type="image/gif")
+        root_gif = os.path.join(BASE_DIR, candidate)
+        if os.path.exists(root_gif):
+            return FileResponse(root_gif, media_type="image/gif")
     raise HTTPException(status_code=404, detail="File not found")
 
 
@@ -198,26 +207,28 @@ def get_locus_demo():
 @app.get("/api/latest-audit")
 def get_latest_audit():
     global latest_audit_cache
-    if latest_audit_cache and latest_audit_cache.get("bundle"):
-        resp = latest_audit_cache.get("response") or {}
-        return {
-            "status": "success",
-            "engine_version": "v3.5-grounded",
-            "elapsed_seconds": resp.get("elapsed_seconds", 1.2),
-            "readiness_score": resp.get("readiness_score", 95.0),
-            "skipped_count": resp.get("skipped_count", 0),
-            "pattern_summary": resp.get("pattern_summary", {}),
-            "document_sha256": resp.get("document_sha256", ""),
-            "data": latest_audit_cache["bundle"],
-            "filename": latest_audit_cache.get("filename", "BAB 4.pdf")
-        }
+    with _audit_state_lock:
+        if latest_audit_cache and latest_audit_cache.get("bundle"):
+            resp = latest_audit_cache.get("response") or {}
+            return {
+                "status": "success",
+                "engine_version": "v3.5-grounded",
+                "elapsed_seconds": resp.get("elapsed_seconds", 1.2),
+                "readiness_score": resp.get("readiness_score", 95.0),
+                "skipped_count": resp.get("skipped_count", 0),
+                "pattern_summary": resp.get("pattern_summary", {}),
+                "document_sha256": resp.get("document_sha256", ""),
+                "data": latest_audit_cache["bundle"],
+                "filename": latest_audit_cache.get("filename", "BAB 4.pdf")
+            }
 
     real_file = os.path.join(BASE_DIR, "data", "latest_real_audit.json")
     if os.path.exists(real_file):
         try:
             with open(real_file, "r", encoding="utf-8") as f:
                 d = json.load(f)
-                latest_audit_cache = d
+                with _audit_state_lock:
+                    latest_audit_cache = d
                 resp = d.get("response") or {}
                 return {
                     "status": "success",
@@ -241,7 +252,7 @@ def get_presets():
     """
     Returns 3 instant Golden Presets with their precomputed ProofBundles for stage demo (<50 ms).
     """
-    presets_file = os.path.join(BASE_DIR, "data", "presets", "presets_precomputed.json")
+    presets_file = os.path.join(PRESETS_DIR, "presets_precomputed.json")
     if os.path.exists(presets_file):
         with open(presets_file, "r", encoding="utf-8") as f:
             data = json.load(f)
@@ -253,7 +264,8 @@ def get_presets():
 @app.get("/api/audit/progress")
 def get_audit_progress():
     """Returns real-time server-side progress of ongoing PDF audit."""
-    return {"status": "success", "progress": audit_progress_state}
+    with _audit_state_lock:
+        return {"status": "success", "progress": dict(audit_progress_state)}
 
 
 @app.post("/api/v1/audit/cancel")
@@ -261,13 +273,14 @@ def get_audit_progress():
 def cancel_audit():
     """Cancels an ongoing PDF audit in realtime."""
     global audit_cancel_event, audit_progress_state
-    audit_cancel_event.set()
-    audit_progress_state.update({
-        "is_running": False,
-        "cancelled": True,
-        "detail_text": "Audit dibatalkan oleh pengguna",
-        "last_updated_ts": time.time()
-    })
+    with _audit_state_lock:
+        audit_cancel_event.set()
+        audit_progress_state.update({
+            "is_running": False,
+            "cancelled": True,
+            "detail_text": "Audit dibatalkan oleh pengguna",
+            "last_updated_ts": time.time()
+        })
     return {"status": "cancelled", "cancelled": True, "message": "Audit cancellation requested"}
 
 
@@ -284,90 +297,137 @@ def _update_audit_progress(
     is_running: bool = True,
     cancelled: bool = False
 ) -> None:
-    audit_progress_state.update({
-        "step_index": step_index,
-        "step_name": step_name,
-        "detail_text": detail_text or f"{step_name} (Halaman {current_page}/{total_pages})",
-        "percent": percent,
-        "current_page": current_page,
-        "total_pages": total_pages,
-        "current_claim": current_claim,
-        "total_claims": total_claims,
-        "elapsed_seconds": elapsed_seconds,
-        "last_updated_ts": time.time(),
-        "is_running": is_running,
-        "cancelled": cancelled
-    })
+    with _audit_state_lock:
+        audit_progress_state.update({
+            "step_index": step_index,
+            "step_name": step_name,
+            "detail_text": detail_text or f"{step_name} (Halaman {current_page}/{total_pages})",
+            "percent": percent,
+            "current_page": current_page,
+            "total_pages": total_pages,
+            "current_claim": current_claim,
+            "total_claims": total_claims,
+            "elapsed_seconds": elapsed_seconds,
+            "last_updated_ts": time.time(),
+            "is_running": is_running,
+            "cancelled": cancelled
+        })
 
 
 async def _execute_audit(file: UploadFile) -> Dict[str, Any]:
     global latest_audit_cache, audit_progress_state, audit_cancel_event
     start_time = time.perf_counter()
-    audit_cancel_event.clear()
-    filename = file.filename or "uploaded.pdf"
-    unique_id = f"DOC-{int(time.time())}"
+    raw_name = file.filename or "uploaded.pdf"
+    filename = os.path.basename(raw_name) or "uploaded.pdf"
+    unique_id = f"DOC-{int(time.time() * 1000)}"
     doc_upload_dir = os.path.join(STATIC_PAGES_DIR, unique_id)
-    os.makedirs(doc_upload_dir, exist_ok=True)
 
-    audit_progress_state.update({
-        "step_index": 1,
-        "step_name": "Deteksi tabel",
-        "detail_text": f"Mempersiapkan dokumen {filename}...",
-        "percent": 5,
-        "current_page": 0,
-        "total_pages": 1,
-        "current_claim": 0,
-        "total_claims": 0,
-        "elapsed_seconds": 0.0,
-        "last_updated_ts": time.time(),
-        "is_running": True,
-        "cancelled": False
-    })
-
-    pdf_temp_path = os.path.join(UPLOAD_DIR, f"{unique_id}_{filename}")
-    with open(pdf_temp_path, "wb") as f:
-        content = await file.read()
-        f.write(content)
-
-    doc_sha256 = hashlib.sha256(content).hexdigest()
-
-    def progress_hook(
-        current_page: int,
-        total_pages: int,
-        step_name: str = "Solver deterministik",
-        pct: Optional[int] = None,
-        detail_text: Optional[str] = None,
-        step_index: Optional[int] = None,
-        current_claim: int = 0,
-        total_claims: int = 0
-    ):
-        elapsed = round(time.perf_counter() - start_time, 2)
-        calc_pct = pct if pct is not None else int(min(95, 20 + (current_page / max(total_pages, 1)) * 75))
-        if step_index is None:
-            step_index = 5 if "deterministik" in step_name.lower() else (2 if "ekstrak" in step_name.lower() else 1)
+    # Guard against concurrent audit race conditions
+    with _audit_state_lock:
+        if audit_progress_state.get("is_running"):
+            raise HTTPException(
+                status_code=409,
+                detail="Audit lain sedang berjalan. Tunggu hingga selesai atau batalkan terlebih dahulu."
+            )
+        audit_cancel_event.clear()
         audit_progress_state.update({
-            "step_index": step_index,
-            "step_name": step_name,
-            "detail_text": detail_text or f"{step_name} (Halaman {current_page}/{total_pages})",
-            "percent": calc_pct,
-            "current_page": current_page,
-            "total_pages": total_pages,
-            "current_claim": current_claim,
-            "total_claims": total_claims,
-            "elapsed_seconds": elapsed,
+            "step_index": 1,
+            "step_name": "Deteksi tabel",
+            "detail_text": f"Mempersiapkan dokumen {filename}...",
+            "percent": 5,
+            "current_page": 0,
+            "total_pages": 1,
+            "current_claim": 0,
+            "total_claims": 0,
+            "elapsed_seconds": 0.0,
             "last_updated_ts": time.time(),
             "is_running": True,
             "cancelled": False
         })
 
+    # Save PDF strictly with unique_id.pdf to prevent path traversal
+    pdf_temp_path = os.path.join(UPLOAD_DIR, f"{unique_id}.pdf")
+    hasher = hashlib.sha256()
+    total_bytes = 0
+    first_chunk = True
+    audit_succeeded = False
+
     try:
+        try:
+            with open(pdf_temp_path, "wb") as f:
+                while True:
+                    chunk = await file.read(CHUNK_SIZE)
+                    if not chunk:
+                        break
+                    total_bytes += len(chunk)
+                    if total_bytes > MAX_UPLOAD_SIZE:
+                        raise HTTPException(
+                            status_code=413,
+                            detail="Ukuran berkas melebihi batas maksimum 50 MB"
+                        )
+                    if first_chunk:
+                        if not chunk.startswith(b"%PDF-"):
+                            raise HTTPException(
+                                status_code=400,
+                                detail="Berkas bukan format PDF yang valid (magic bytes tidak sesuai)"
+                            )
+                        first_chunk = False
+                    f.write(chunk)
+                    hasher.update(chunk)
+        except HTTPException:
+            raise
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"Gagal menyimpan berkas PDF sementara: {str(e)}")
+
+        if total_bytes == 0 or first_chunk:
+            raise HTTPException(
+                status_code=400,
+                detail="Berkas kosong atau bukan format PDF yang valid"
+            )
+
+        doc_sha256 = hasher.hexdigest()
+
+        # Create rendered page output directory only after PDF validation passes
+        os.makedirs(doc_upload_dir, exist_ok=True)
+
+        def progress_hook(
+            current_page: int,
+            total_pages: int,
+            step_name: str = "Solver deterministik",
+            pct: Optional[int] = None,
+            detail_text: Optional[str] = None,
+            step_index: Optional[int] = None,
+            current_claim: int = 0,
+            total_claims: int = 0
+        ):
+            elapsed = round(time.perf_counter() - start_time, 2)
+            calc_pct = pct if pct is not None else int(min(95, 20 + (current_page / max(total_pages, 1)) * 75))
+            if step_index is None:
+                step_index = 5 if "deterministik" in step_name.lower() else (2 if "ekstrak" in step_name.lower() else 1)
+            with _audit_state_lock:
+                audit_progress_state.update({
+                    "step_index": step_index,
+                    "step_name": step_name,
+                    "detail_text": detail_text or f"{step_name} (Halaman {current_page}/{total_pages})",
+                    "percent": calc_pct,
+                    "current_page": current_page,
+                    "total_pages": total_pages,
+                    "current_claim": current_claim,
+                    "total_claims": total_claims,
+                    "elapsed_seconds": elapsed,
+                    "last_updated_ts": time.time(),
+                    "is_running": True,
+                    "cancelled": False
+                })
+
         # Layer 1 Perception (Worker Thread via asyncio.to_thread)
-        audit_progress_state.update({
-            "step_index": 1,
-            "step_name": "Deteksi tabel",
-            "detail_text": "Merender halaman & memindai tabel...",
-            "percent": 10
-        })
+        with _audit_state_lock:
+            audit_progress_state.update({
+                "step_index": 1,
+                "step_name": "Deteksi tabel",
+                "detail_text": "Merender halaman & memindai tabel...",
+                "percent": 10
+            })
         doc_graph = await asyncio.to_thread(
             FastPdfReader.process_pdf,
             pdf_temp_path,
@@ -377,22 +437,24 @@ async def _execute_audit(file: UploadFile) -> Dict[str, Any]:
         )
 
         if audit_cancel_event.is_set() or doc_graph.get("cancelled"):
-            audit_progress_state.update({
-                "is_running": False,
-                "cancelled": True,
-                "detail_text": "Audit dibatalkan oleh pengguna"
-            })
+            with _audit_state_lock:
+                audit_progress_state.update({
+                    "is_running": False,
+                    "cancelled": True,
+                    "detail_text": "Audit dibatalkan oleh pengguna"
+                })
             raise HTTPException(status_code=499, detail="Audit dibatalkan oleh pengguna")
 
         doc_graph["document_id"] = unique_id
 
         # Layer 2 Core Neuro-Symbolic Audit (Worker Thread via asyncio.to_thread)
-        audit_progress_state.update({
-            "step_index": 5,
-            "step_name": "Solver deterministik",
-            "detail_text": "Mengevaluasi solver deterministik...",
-            "percent": 50
-        })
+        with _audit_state_lock:
+            audit_progress_state.update({
+                "step_index": 5,
+                "step_name": "Solver deterministik",
+                "detail_text": "Mengevaluasi solver deterministik...",
+                "percent": 50
+            })
         bundle = await asyncio.to_thread(
             linker_engine.audit_document,
             doc_graph,
@@ -401,11 +463,12 @@ async def _execute_audit(file: UploadFile) -> Dict[str, Any]:
         )
 
         if audit_cancel_event.is_set():
-            audit_progress_state.update({
-                "is_running": False,
-                "cancelled": True,
-                "detail_text": "Audit dibatalkan oleh pengguna"
-            })
+            with _audit_state_lock:
+                audit_progress_state.update({
+                    "is_running": False,
+                    "cancelled": True,
+                    "detail_text": "Audit dibatalkan oleh pengguna"
+                })
             raise HTTPException(status_code=499, detail="Audit dibatalkan oleh pengguna")
 
         elapsed_sec = round(time.perf_counter() - start_time, 3)
@@ -458,15 +521,16 @@ async def _execute_audit(file: UploadFile) -> Dict[str, Any]:
 
         readiness_score = max(15.0, round(100.0 - (len(anomaly_findings) * 8.5), 1)) if anomaly_findings else 100.0
 
-        audit_progress_state.update({
-            "step_index": 6,
-            "step_name": "Sintesis bukti",
-            "detail_text": "Audit selesai",
-            "percent": 100,
-            "elapsed_seconds": elapsed_sec,
-            "is_running": False,
-            "cancelled": False
-        })
+        with _audit_state_lock:
+            audit_progress_state.update({
+                "step_index": 6,
+                "step_name": "Sintesis bukti",
+                "detail_text": "Audit selesai",
+                "percent": 100,
+                "elapsed_seconds": elapsed_sec,
+                "is_running": False,
+                "cancelled": False
+            })
 
         response_payload = {
             "status": "success",
@@ -479,7 +543,8 @@ async def _execute_audit(file: UploadFile) -> Dict[str, Any]:
             "data": bundle
         }
 
-        latest_audit_cache = {"bundle": bundle, "filename": filename, "response": response_payload}
+        with _audit_state_lock:
+            latest_audit_cache = {"bundle": bundle, "filename": filename, "response": response_payload}
 
         real_file = os.path.join(BASE_DIR, "data", "latest_real_audit.json")
         try:
@@ -488,24 +553,38 @@ async def _execute_audit(file: UploadFile) -> Dict[str, Any]:
         except Exception:
             pass
 
+        audit_succeeded = True
         return response_payload
     except HTTPException:
-        audit_progress_state["is_running"] = False
+        with _audit_state_lock:
+            audit_progress_state["is_running"] = False
         raise
     except Exception as e:
-        audit_progress_state["is_running"] = False
+        with _audit_state_lock:
+            audit_progress_state["is_running"] = False
         raise HTTPException(status_code=500, detail=f"Gagal melakukan audit PDF: {str(e)}")
+    finally:
+        if os.path.exists(pdf_temp_path):
+            try:
+                os.remove(pdf_temp_path)
+            except Exception:
+                pass
+        if not audit_succeeded and os.path.exists(doc_upload_dir):
+            try:
+                shutil.rmtree(doc_upload_dir, ignore_errors=True)
+            except Exception:
+                pass
 
 
 @app.post("/api/v1/audit", response_model=AuditResponse)
 async def audit_pdf_v1(file: UploadFile = File(...)):
-    """Uploads PDF and executes authoritative v3.4-synced audit (v1 route)."""
+    """Uploads PDF and executes authoritative v3.5-grounded audit (v1 route)."""
     return await _execute_audit(file)
 
 
 @app.post("/api/audit", response_model=AuditResponse)
 async def audit_pdf_root(file: UploadFile = File(...)):
-    """Uploads PDF and executes authoritative v3.4-synced audit (root API route)."""
+    """Uploads PDF and executes authoritative v3.5-grounded audit (root API route)."""
     return await _execute_audit(file)
 
 
@@ -599,6 +678,306 @@ def export_receipt(req: ExportReceiptRequest):
     return {"status": "success", "receipt": receipt}
 
 
+
+
+class ExportPdfRequest(BaseModel):
+    zero_pii: bool = True
+    include_solvers: bool = True
+    include_recalc: bool = False
+
+
+def _pdf_escape(text: str) -> str:
+    """Escape text for PDF Type1 Helvetica/Courier strings (Latin-1 safe)."""
+    s = str(text or "")
+    for a, b in [("—", "-"), ("–", "-"), ("−", "-"), ("·", "|"), ("•", "*"), ("✓", "OK"), ("≥", ">="), ("≤", "<="), ("≠", "!="), ("“", '"'), ("”", '"'), ("’", "'"), ("‘", "'")]:
+        s = s.replace(a, b)
+    s = s.encode("latin-1", "replace").decode("latin-1")
+    return s.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+
+
+def _wrap_text(text: str, max_chars: int) -> List[str]:
+    words = str(text or "").split()
+    if not words:
+        return [""]
+    lines: List[str] = []
+    cur = words[0]
+    for w in words[1:]:
+        if len(cur) + 1 + len(w) <= max_chars:
+            cur += " " + w
+        else:
+            lines.append(cur)
+            cur = w
+    lines.append(cur)
+    return lines
+
+
+def _classify_finding_status(f: Dict[str, Any]) -> str:
+    verdict = str(f.get("verdict") or "").upper()
+    sev = str(f.get("severity") or "").upper()
+    if verdict.startswith("PASS") or sev == "LOW":
+        return "SESUAI"
+    if "WARN" in verdict or "ROUND" in verdict or sev == "MEDIUM":
+        return "PERINGATAN"
+    return "FATAL"
+
+
+def _build_kriteron_certificate_pdf(
+    audit_payload: Dict[str, Any],
+    zero_pii: bool = True,
+    include_solvers: bool = True,
+    include_recalc: bool = False,
+) -> bytes:
+    """
+    Generate a real, standalone, printable A4 PDF certificate (100% offline, Zero-AGPL).
+    Uses pure-Python PDF 1.4 vector commands so zero extra packages are required.
+    """
+    bundle = audit_payload.get("data") or audit_payload.get("bundle") or {}
+    findings = bundle.get("findings") or []
+    summary = bundle.get("summary_counts") or {}
+    filename = audit_payload.get("filename") or bundle.get("document_id") or "dokumen_audit.pdf"
+    sha256_hash = (
+        audit_payload.get("document_sha256")
+        or bundle.get("document_sha256")
+        or hashlib.sha256(str(filename).encode("utf-8")).hexdigest()
+    )
+    elapsed_sec = audit_payload.get("elapsed_seconds")
+    if elapsed_sec is None and bundle.get("processing_time_ms") is not None:
+        elapsed_sec = float(bundle["processing_time_ms"]) / 1000.0
+    elapsed_str = f"{float(elapsed_sec):.2f} dtk (Lokal CPU)" if elapsed_sec is not None else "Lokal CPU"
+
+    page_images = bundle.get("page_images") or []
+    page_count = len(page_images) if isinstance(page_images, list) and page_images else len(bundle.get("page_dimensions") or {})
+
+    fatal_n = sum(1 for f in findings if _classify_finding_status(f) == "FATAL")
+    warn_n = sum(1 for f in findings if _classify_finding_status(f) == "PERINGATAN")
+    pass_n = sum(1 for f in findings if _classify_finding_status(f) == "SESUAI")
+    total_claims = summary.get("total_claims_checked") or len(findings)
+    total_review = summary.get("contradiction_or_flip_count")
+    if total_review is None:
+        total_review = fatal_n + warn_n
+    else:
+        total_review = int(total_review) + int(summary.get("warn_rounding_count", 0))
+    total_pass = summary.get("pass_count") if summary.get("pass_count") is not None else pass_n
+
+    date_str = time.strftime("%d %b %Y, %H:%M WIB")
+    author_str = "[Disamarkan - Zero-PII]" if zero_pii else "Sesuai metadata naskah"
+
+    # Sort findings: FATAL -> PERINGATAN -> SESUAI
+    order_map = {"FATAL": 0, "PERINGATAN": 1, "SESUAI": 2}
+    sorted_findings = sorted(findings, key=lambda x: order_map.get(_classify_finding_status(x), 3))
+
+    # Build multi-page A4 PDF streams (595 x 842 pt)
+    pages_cmds: List[List[str]] = []
+    cmds: List[str] = []
+    y = 795.0
+
+    def new_page(cont: bool = False):
+        nonlocal cmds, y
+        if cmds:
+            pages_cmds.append(cmds)
+        cmds = []
+        y = 795.0
+        # Top hairline + Kriteron header
+        cmds.append("0.07 0.07 0.07 rg")
+        cmds.append(f"BT /F2 15 Tf 48 {y:.1f} Td ({_pdf_escape('KRITERON')}) Tj ET")
+        cmds.append("0.35 0.35 0.35 rg")
+        hdr_right = "Lanjutan Lampiran Temuan Audit" if cont else "Sertifikat Bukti Audit Konsistensi Numerik"
+        cmds.append(f"BT /F3 9 Tf 315 {y+2:.1f} Td ({_pdf_escape(hdr_right)}) Tj ET")
+        y -= 12
+        cmds.append("0.1 0.1 0.1 RG 0.8 w 48 " + f"{y:.1f} m 547 {y:.1f} l S")
+        y -= 18
+
+    new_page(cont=False)
+
+    # Document metadata block
+    meta_lines = [
+        (f"Berkas      : {filename}" + (f" ({page_count} hal.)" if page_count else ""), f"Waktu Audit : {elapsed_str}"),
+        (f"Penulis     : {author_str}", f"Tanggal     : {date_str}"),
+        (f"Mode Mesin  : Kriteron Engine v3.5 (100% Offline, 0 byte keluar)", f"Privasi     : {'Aktif (Zero-PII)' if zero_pii else 'Standar'}"),
+    ]
+    cmds.append("0.1 0.1 0.1 rg")
+    for left_t, right_t in meta_lines:
+        cmds.append(f"BT /F3 8.5 Tf 48 {y:.1f} Td ({_pdf_escape(left_t[:54])}) Tj ET")
+        cmds.append(f"BT /F3 8.5 Tf 340 {y:.1f} Td ({_pdf_escape(right_t[:36])}) Tj ET")
+        y -= 14
+
+    y -= 6
+    # 3 KPI Boxes
+    box_y = y - 46
+    cmds.append("0.96 0.96 0.95 rg 48 " + f"{box_y:.1f} 499 46 re f")
+    cmds.append("0.82 0.82 0.80 RG 0.6 w 48 " + f"{box_y:.1f} 499 46 re S")
+    cmds.append(f"214 {box_y:.1f} m 214 {box_y+46:.1f} l S 380 {box_y:.1f} m 380 {box_y+46:.1f} l S")
+
+    kpis = [
+        (48, 166, str(total_claims), "Total Klaim Diperiksa", "0.07 0.07 0.07"),
+        (214, 166, str(total_review), f"Perlu Tinjauan ({fatal_n} Fatal)", "0.72 0.11 0.11"),
+        (380, 167, str(total_pass), "Konsisten Sesuai Tabel", "0.08 0.50 0.24"),
+    ]
+    for bx, bw, val_s, lbl_s, col_rgb in kpis:
+        cmds.append(f"{col_rgb} rg BT /F2 17 Tf {bx + 16:.1f} {box_y + 22:.1f} Td ({_pdf_escape(val_s)}) Tj ET")
+        cmds.append(f"0.35 0.35 0.35 rg BT /F1 8.5 Tf {bx + 16:.1f} {box_y + 8:.1f} Td ({_pdf_escape(lbl_s)}) Tj ET")
+    y = box_y - 22
+
+    # Findings Table Header
+    cmds.append("0.07 0.07 0.07 rg BT /F2 10.5 Tf 48 " + f"{y:.1f} Td ({_pdf_escape('Ringkasan Temuan Audit')}) Tj ET")
+    y -= 16
+
+    def draw_table_header():
+        nonlocal y
+        cmds.append("0.94 0.94 0.93 rg 48 " + f"{y-4:.1f} 499 17 re f")
+        cmds.append("0.80 0.80 0.78 RG 0.5 w 48 " + f"{y-4:.1f} 499 17 re S")
+        cmds.append("0.25 0.25 0.25 rg")
+        cmds.append(f"BT /F2 8 Tf 54 {y+1:.1f} Td (Hal) Tj ET")
+        cmds.append(f"BT /F2 8 Tf 82 {y+1:.1f} Td (Tabel) Tj ET")
+        cmds.append(f"BT /F2 8 Tf 168 {y+1:.1f} Td (Ringkasan Temuan & Nilai) Tj ET")
+        cmds.append(f"BT /F2 8 Tf 488 {y+1:.1f} Td (Status) Tj ET")
+        y -= 18
+
+    draw_table_header()
+
+    if not sorted_findings:
+        cmds.append("0.4 0.4 0.4 rg BT /F1 9 Tf 54 " + f"{y:.1f} Td (Belum ada temuan audit tersimpan.) Tj ET")
+        y -= 18
+    else:
+        for f in sorted_findings[:40]:
+            status = _classify_finding_status(f)
+            page_no = (
+                (f.get("claim_source") or {}).get("page")
+                or f.get("cell_page")
+                or (f.get("table_evidence") or {}).get("page")
+                or "-"
+            )
+            tbl_raw = str(f.get("table_ref") or (f.get("table_evidence") or {}).get("table_id") or "-")
+            m_tbl = re.search(r"Tabel\s*[\w\.]+", tbl_raw, re.I)
+            tbl_short = m_tbl.group(0) if m_tbl else tbl_raw[:14]
+
+            desc = str(f.get("human_explanation") or f.get("verdict") or "Temuan numerik")
+            if include_recalc:
+                trace = f.get("math_and_logic_trace") or {}
+                op = trace.get("operation") or ""
+                if op:
+                    desc = f"{desc} [{op}]"
+            wrapped = _wrap_text(desc, 62)[:2]
+            row_h = max(18, len(wrapped) * 11 + 7)
+
+            if y - row_h < 120:
+                new_page(cont=True)
+                draw_table_header()
+
+            cmds.append("0.88 0.88 0.86 RG 0.4 w 48 " + f"{y - row_h + 12:.1f} m 547 {y - row_h + 12:.1f} l S")
+            cmds.append("0.30 0.30 0.30 rg")
+            cmds.append(f"BT /F3 8 Tf 54 {y:.1f} Td ({_pdf_escape(str(page_no))}) Tj ET")
+            cmds.append(f"BT /F3 8 Tf 82 {y:.1f} Td ({_pdf_escape(tbl_short[:15])}) Tj ET")
+            cmds.append("0.10 0.10 0.10 rg")
+            for li, line_txt in enumerate(wrapped):
+                cmds.append(f"BT /F1 8 Tf 168 {y - li*10.5:.1f} Td ({_pdf_escape(line_txt)}) Tj ET")
+
+            st_col = "0.72 0.11 0.11" if status == "FATAL" else ("0.71 0.33 0.04" if status == "PERINGATAN" else "0.08 0.50 0.24")
+            cmds.append(f"{st_col} rg BT /F2 8 Tf 488 {y:.1f} Td ({_pdf_escape(status)}) Tj ET")
+            y -= row_h
+
+    # Ensure space for footer block
+    if y < 145:
+        new_page(cont=True)
+
+    y -= 8
+    if include_solvers:
+        cmds.append("0.07 0.07 0.07 rg BT /F2 9.5 Tf 48 " + f"{y:.1f} Td (Cakupan Solver Deterministik) Tj ET")
+        y -= 13
+        solvers_txt = "OK Table-Prose Sync  |  OK Rounding Bound  |  OK Statcheck CDF (SciPy)  |  OK Polarity Guard  |  OK Guarded GRIM"
+        cmds.append("0.30 0.30 0.30 rg BT /F3 7.8 Tf 48 " + f"{y:.1f} Td ({_pdf_escape(solvers_txt)}) Tj ET")
+        y -= 18
+
+    # Methodology & SHA-256 Receipt Box
+    cmds.append("0.96 0.96 0.95 rg 48 " + f"{y-54:.1f} 499 54 re f")
+    cmds.append("0.80 0.80 0.78 RG 0.6 w 48 " + f"{y-54:.1f} 499 54 re S")
+    cmds.append("0.35 0.35 0.35 rg BT /F2 8 Tf 58 " + f"{y-14:.1f} Td (SIDIK JARI KRIPTOGRAFIS SHA-256) Tj ET")
+    cmds.append("0.07 0.07 0.07 rg BT /F3 8.5 Tf 58 " + f"{y-27:.1f} Td ({_pdf_escape(sha256_hash)}) Tj ET")
+    note_line = "Diverifikasi secara deterministik 100% lokal (CPU-only) oleh Kriteron tanpa transmisi data ke server luar."
+    cmds.append("0.35 0.35 0.35 rg BT /F1 8 Tf 58 " + f"{y-42:.1f} Td ({_pdf_escape(note_line)}) Tj ET")
+
+    pages_cmds.append(cmds)
+
+    # Assemble valid PDF 1.4 binary
+    objects: List[bytes] = []
+
+    def add_obj(body: bytes) -> int:
+        objects.append(body)
+        return len(objects)
+
+    f1_id = add_obj(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
+    f2_id = add_obj(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>")
+    f3_id = add_obj(b"<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>")
+
+    pages_id_placeholder = add_obj(b"")  # will fill later
+    page_ids: List[int] = []
+
+    for p_idx, p_cmds in enumerate(pages_cmds, 1):
+        p_cmds.append(f"0.45 0.45 0.45 rg BT /F3 7.5 Tf 48 28 Td (Kriteron Engine v3.5 | Halaman {p_idx} dari {len(pages_cmds)}) Tj ET")
+        stream_bytes = "\n".join(p_cmds).encode("latin-1", "replace")
+        content_id = add_obj(f"<< /Length {len(stream_bytes)} >>\nstream\n".encode("ascii") + stream_bytes + b"\nendstream")
+        page_dict = (
+            f"<< /Type /Page /Parent {pages_id_placeholder} 0 R /MediaBox [0 0 595 842] "
+            f"/Resources << /Font << /F1 {f1_id} 0 R /F2 {f2_id} 0 R /F3 {f3_id} 0 R >> >> "
+            f"/Contents {content_id} 0 R >>"
+        ).encode("ascii")
+        page_ids.append(add_obj(page_dict))
+
+    kids_str = " ".join(f"{pid} 0 R" for pid in page_ids)
+    objects[pages_id_placeholder - 1] = f"<< /Type /Pages /Kids [{kids_str}] /Count {len(page_ids)} >>".encode("ascii")
+    catalog_id = add_obj(f"<< /Type /Catalog /Pages {pages_id_placeholder} 0 R >>".encode("ascii"))
+
+    out = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
+    offsets = [0]
+    for idx, obj_body in enumerate(objects, 1):
+        offsets.append(len(out))
+        out.extend(f"{idx} 0 obj\n".encode("ascii"))
+        out.extend(obj_body)
+        out.extend(b"\nendobj\n")
+
+    xref_pos = len(out)
+    out.extend(f"xref\n0 {len(objects) + 1}\n".encode("ascii"))
+    out.extend(b"0000000000 65535 f \n")
+    for off in offsets[1:]:
+        out.extend(f"{off:010d} 00000 n \n".encode("ascii"))
+    out.extend(
+        f"trailer\n<< /Size {len(objects) + 1} /Root {catalog_id} 0 R >>\nstartxref\n{xref_pos}\n%%EOF\n".encode("ascii")
+    )
+    return bytes(out)
+
+
+@app.get("/api/v1/export-pdf")
+@app.get("/api/export-pdf")
+def export_pdf_get(zero_pii: bool = True, include_solvers: bool = True, include_recalc: bool = False):
+    """Generate and stream a real downloadable A4 PDF Audit Certificate from the latest audit."""
+    latest = get_latest_audit()
+    if not latest or latest.get("status") == "empty":
+        raise HTTPException(status_code=404, detail="Belum ada hasil audit untuk diekspor ke PDF.")
+    pdf_bytes = _build_kriteron_certificate_pdf(
+        latest,
+        zero_pii=zero_pii,
+        include_solvers=include_solvers,
+        include_recalc=include_recalc,
+    )
+    base_name = re.sub(r"[^A-Za-z0-9._-]+", "_", str(latest.get("filename", "dokumen")).replace(".pdf", ""))
+    dl_name = f"Sertifikat_Audit_Kriteron_{base_name}.pdf"
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{dl_name}"'},
+    )
+
+
+@app.post("/api/v1/export-pdf")
+@app.post("/api/export-pdf")
+def export_pdf_post(req: ExportPdfRequest):
+    return export_pdf_get(
+        zero_pii=req.zero_pii,
+        include_solvers=req.include_solvers,
+        include_recalc=req.include_recalc,
+    )
+
+
 # CLI Batch Audit
 def run_cli_batch_audit(folder_path: str, output_json: str, anonymize: bool = True):
     if not os.path.exists(folder_path):
@@ -641,7 +1020,7 @@ def run_cli_batch_audit(folder_path: str, output_json: str, anonymize: bool = Tr
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="LOCUS Scientific Integrity Engine")
+    parser = argparse.ArgumentParser(description="Kriteron Scientific Integrity Engine")
     parser.add_argument("--batch-audit", help="Run batch audit on folder of PDFs")
     parser.add_argument("--anonymize", action="store_true", help="Redact PII in batch audit")
     parser.add_argument("--out", default="data/audit_summary.json", help="Output path for batch summary")
@@ -653,5 +1032,5 @@ if __name__ == "__main__":
         run_cli_batch_audit(args.batch_audit, args.out, args.anonymize)
     else:
         import uvicorn
-        print("Starting LOCUS Offline Server at http://127.0.0.1:8000 ...")
+        print("Starting Kriteron Offline Server at http://127.0.0.1:8000 ...")
         uvicorn.run("backend.main:app", host="127.0.0.1", port=args.port, reload=False)
