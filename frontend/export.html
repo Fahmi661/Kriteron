@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Kriteron · Ekspor Bukti Audit</title>
+  <title>Kriteron · Ekspor &amp; Verifikasi Bukti Audit</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 276 326'%3E%3Cg fill='%23111111'%3E%3Cpolygon points='0,0 21,39 111,80 138,106 165,80 255,39 276,0 158,54 138,74 118,54'/%3E%3Cpolygon points='0,56 0,70 88,156 124,120 109,104 87,125 25,63'/%3E%3Cpolygon points='276,56 251,63 189,125 167,104 152,120 188,156 276,70'/%3E%3Crect x='117.5' y='150' width='41' height='41'/%3E%3Cpolygon points='0,98 0,129 138,267 276,129 276,98 138,236'/%3E%3Cpolygon points='0,157 0,188 138,326 276,188 276,157 138,295'/%3E%3C/g%3E%3C/svg%3E">
   <style>
-    /* Kriteron Export Studio — 100% Offline Local CSS (Swiss Academic-Forensic, 4px Grid) */
+    /* Kriteron Enterprise Export & Ed25519 Verification Studio — 100% Offline Local CSS */
     :root {
       --bg-canvas: #F2F1EC;
       --bg-subtle: #F7F6F2;
@@ -15,13 +15,16 @@
       --ink-secondary: #57534E;
       --ink-muted: #78716C;
       --border-hairline: rgba(17, 17, 17, 0.09);
-      --border-strong: rgba(17, 17, 17, 0.18);
+      --border-strong: rgba(17, 17, 17, 0.20);
       --fatal: #B91C1C;
       --fatal-bg: #FEF2F2;
       --warn: #B45309;
       --warn-bg: #FFFBEB;
       --pass: #15803D;
       --pass-bg: #F0FDF4;
+      --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+      --dur-fast: 140ms;
+      --dur-med: 220ms;
       --font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
       --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     }
@@ -40,14 +43,24 @@
       font-size: 13px;
       line-height: 1.5;
       -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
     }
 
-    .mono {
-      font-family: var(--font-mono);
-      font-variant-numeric: tabular-nums;
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: rgba(17, 17, 17, 0.16) transparent;
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(17, 17, 17, 0.16); border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(17, 17, 17, 0.28); }
+
+    a:focus-visible, button:focus-visible, input:focus-visible, .format-card:focus-visible {
+      outline: 2px solid var(--ink-primary);
+      outline-offset: 2px;
     }
 
-    /* Top Bar (52px — matches studio.html) */
+    /* Top Bar (52px) */
     .top-bar {
       position: sticky;
       top: 0;
@@ -77,9 +90,9 @@
       text-decoration: none;
       font-size: 12.5px;
       font-weight: 500;
-      padding: 4px 8px;
+      padding: 6px 8px;
       border-radius: 6px;
-      transition: background-color 120ms ease, color 120ms ease;
+      transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
       white-space: nowrap;
     }
     .back-link:hover {
@@ -118,7 +131,7 @@
       border: 1px solid var(--border-hairline);
       padding: 2px 8px;
       border-radius: 4px;
-      max-width: 240px;
+      max-width: 220px;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -145,52 +158,80 @@
       font-weight: 500;
       cursor: pointer;
       white-space: nowrap;
-      transition: background-color 120ms ease, border-color 120ms ease;
+      transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
     }
     .btn-ghost:hover {
       background: var(--bg-subtle);
       border-color: var(--ink-primary);
     }
+    .btn-ghost:active {
+      transform: scale(0.985);
+    }
 
-    /* Dual-Pane Workspace (Left Config 38%, Right Live A4 Preview 62%) */
+    /* Dual-Pane Workspace */
     .export-workspace {
       display: grid;
-      grid-template-columns: minmax(340px, 420px) minmax(0, 1fr);
+      grid-template-columns: minmax(348px, 408px) minmax(0, 1fr);
       height: calc(100vh - 52px - 32px);
       overflow: hidden;
     }
 
-    /* Left Configuration Panel */
+    /* Left Panel with Fixed Header Tabs + Scrollable Body + Sticky Bottom CTA */
     .config-panel {
       background: var(--bg-surface);
       border-right: 1px solid var(--border-hairline);
-      padding: 24px;
       display: flex;
       flex-direction: column;
-      justify-content: space-between;
-      gap: 20px;
-      overflow-y: auto;
+      height: 100%;
       min-height: 0;
+      overflow: hidden;
     }
 
-    .config-top {
+    .panel-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      border-bottom: 1px solid var(--border-hairline);
+      padding: 0 20px;
+      background: var(--bg-surface);
+      flex-shrink: 0;
+    }
+
+    .panel-tab-btn {
+      background: transparent;
+      border: none;
+      padding: 14px 4px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--ink-muted);
+      cursor: pointer;
+      position: relative;
+      transition: color var(--dur-fast) var(--ease-out);
+    }
+    .panel-tab-btn:hover {
+      color: var(--ink-primary);
+    }
+    .panel-tab-btn.active {
+      color: var(--ink-primary);
+      font-weight: 600;
+    }
+    .panel-tab-btn.active::after {
+      content: '';
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: -1px;
+      height: 2px;
+      background: var(--ink-primary);
+    }
+
+    .panel-scroll-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 20px 24px;
       display: flex;
       flex-direction: column;
-      gap: 24px;
-    }
-
-    .config-heading h1 {
-      font-size: 20px;
-      font-weight: 600;
-      letter-spacing: -0.02em;
-      color: var(--ink-primary);
-      line-height: 1.25;
-    }
-
-    .config-heading p {
-      font-size: 12.5px;
-      color: var(--ink-secondary);
-      margin-top: 4px;
+      gap: 20px;
+      min-height: 0;
     }
 
     .section-block {
@@ -200,9 +241,15 @@
     }
 
     .section-label {
-      font-size: 11.5px;
+      font-size: 12px;
       font-weight: 500;
       color: var(--ink-muted);
+    }
+
+    .section-helper {
+      font-size: 12px;
+      color: var(--ink-secondary);
+      line-height: 1.45;
     }
 
     /* Format Cards */
@@ -221,14 +268,18 @@
       align-items: flex-start;
       gap: 12px;
       cursor: pointer;
-      transition: background-color 120ms ease, border-color 120ms ease;
+      transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
     }
     .format-card:hover {
       background: var(--bg-subtle);
       border-color: var(--border-strong);
     }
+    .format-card:active {
+      transform: scale(0.99);
+    }
     .format-card.active {
-      border: 1.5px solid var(--ink-primary);
+      border-color: var(--ink-primary);
+      box-shadow: inset 0 0 0 0.5px var(--ink-primary);
       background: var(--bg-subtle);
     }
 
@@ -242,106 +293,48 @@
       justify-content: center;
       flex-shrink: 0;
       margin-top: 2px;
+      transition: border-color var(--dur-fast) var(--ease-out);
     }
     .format-card.active .format-radio {
       border-color: var(--ink-primary);
     }
-    .format-card.active .format-radio::after {
+    .format-radio::after {
       content: '';
       width: 8px;
       height: 8px;
       border-radius: 50%;
       background: var(--ink-primary);
+      transform: scale(0);
+      transition: transform var(--dur-med) var(--ease-out);
+    }
+    .format-card.active .format-radio::after {
+      transform: scale(1);
     }
 
-    .format-content {
-      flex: 1;
-      min-width: 0;
-    }
-
-    .format-title-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-    }
-
-    .format-title {
-      font-size: 13px;
-      font-weight: 500;
-      color: var(--ink-primary);
-    }
-    .format-card.active .format-title {
-      font-weight: 600;
-    }
-
-    .format-selected-tag {
-      display: none;
-      font-family: var(--font-mono);
-      font-size: 10.5px;
-      font-weight: 500;
-      color: var(--bg-surface);
-      background: var(--ink-primary);
-      padding: 1px 6px;
-      border-radius: 4px;
-    }
-    .format-card.active .format-selected-tag {
-      display: inline-block;
-    }
-
-    .format-desc {
-      font-size: 12px;
-      color: var(--ink-secondary);
-      margin-top: 2px;
-      line-height: 1.4;
-    }
+    .format-content { flex: 1; min-width: 0; }
+    .format-title-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .format-title { font-size: 13px; font-weight: 500; color: var(--ink-primary); }
+    .format-card.active .format-title { font-weight: 600; }
+    .format-ext { font-family: var(--font-mono); font-size: 11px; color: var(--ink-muted); }
+    .format-card.active .format-ext { color: var(--ink-primary); }
+    .format-desc { font-size: 12px; color: var(--ink-secondary); margin-top: 2px; line-height: 1.4; }
 
     /* Checkboxes */
-    .checkbox-list {
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-
-    .check-row {
-      display: flex;
-      align-items: flex-start;
-      gap: 10px;
-      cursor: pointer;
-      user-select: none;
-    }
-    .check-row input {
-      position: absolute;
-      opacity: 0;
-      width: 0;
-      height: 0;
-    }
+    .checkbox-list { display: flex; flex-direction: column; gap: 10px; }
+    .check-row { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; user-select: none; }
+    .check-row input { position: absolute; opacity: 0; width: 0; height: 0; }
     .check-box {
-      width: 16px;
-      height: 16px;
-      border-radius: 4px;
-      border: 1.5px solid var(--border-strong);
-      background: var(--bg-surface);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
-      margin-top: 2px;
-      color: transparent;
-      transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+      width: 16px; height: 16px; border-radius: 4px; border: 1.5px solid var(--border-strong);
+      background: var(--bg-surface); display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0; margin-top: 2px; color: transparent;
+      transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
     }
     .check-row input:checked + .check-box {
-      background: var(--ink-primary);
-      border-color: var(--ink-primary);
-      color: var(--bg-surface);
+      background: var(--ink-primary); border-color: var(--ink-primary); color: var(--bg-surface);
     }
-    .check-label {
-      font-size: 12.5px;
-      color: var(--ink-primary);
-      line-height: 1.4;
-    }
+    .check-label { font-size: 12.5px; color: var(--ink-primary); line-height: 1.4; }
 
-    /* Integrity Summary Table */
+    /* Compact Integrity Key-Value Strip */
     .meta-card {
       background: var(--bg-subtle);
       border: 1px solid var(--border-hairline);
@@ -349,31 +342,21 @@
       overflow: hidden;
     }
     .meta-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      padding: 8px 12px;
-      font-family: var(--font-mono);
-      font-size: 11.5px;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 8px 12px; font-family: var(--font-mono); font-size: 11.5px;
       border-bottom: 1px solid var(--border-hairline);
     }
-    .meta-row:last-child {
-      border-bottom: none;
-    }
-    .meta-key {
-      color: var(--ink-secondary);
-    }
-    .meta-val {
-      color: var(--ink-primary);
-      font-weight: 500;
-      text-align: right;
-    }
+    .meta-row:last-child { border-bottom: none; }
+    .meta-key { color: var(--ink-secondary); }
+    .meta-val { color: var(--ink-primary); font-weight: 500; text-align: right; }
+    .meta-val.verified { color: var(--pass); }
 
-    /* Action Buttons */
+    /* Sticky Action Footer (ALWAYS visible — zero scroll needed!) */
     .config-actions {
-      padding-top: 16px;
+      flex-shrink: 0;
+      padding: 16px 24px;
       border-top: 1px solid var(--border-hairline);
+      background: var(--bg-surface);
       display: flex;
       flex-direction: column;
       gap: 8px;
@@ -393,11 +376,11 @@
       align-items: center;
       justify-content: center;
       gap: 8px;
-      transition: background-color 120ms ease;
+      transition: background-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
     }
-    .btn-primary-full:hover {
-      background: #292524;
-    }
+    .btn-primary-full:hover { background: #292524; }
+    .btn-primary-full:active { transform: scale(0.985); }
+    .btn-primary-full:disabled { opacity: 0.65; cursor: wait; }
 
     .btn-secondary-full {
       width: 100%;
@@ -406,19 +389,247 @@
       border: 1px solid var(--border-strong);
       border-radius: 8px;
       padding: 9px 16px;
-      font-size: 13px;
+      font-size: 12.5px;
       font-weight: 500;
       cursor: pointer;
       display: flex;
       align-items: center;
       justify-content: center;
       gap: 8px;
-      transition: background-color 120ms ease, border-color 120ms ease;
+      transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
     }
-    .btn-secondary-full:hover {
+    .btn-secondary-full:hover { background: var(--bg-subtle); border-color: var(--ink-primary); }
+    .btn-secondary-full:active { transform: scale(0.985); }
+
+    /* Verification Tab Controls — Quiet Enterprise Craft (Zero nested gray boxes, zero pastel alerts) */
+    .verify-file-list {
+      border: 1px solid var(--border-hairline);
+      border-radius: 8px;
+      background: var(--bg-surface);
+      overflow: hidden;
+    }
+    .verify-file-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px;
+      border-bottom: 1px solid var(--border-hairline);
+    }
+    .verify-file-row:last-child {
+      border-bottom: none;
+    }
+    .verify-file-info {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .verify-file-label {
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--ink-primary);
+    }
+    .verify-file-meta {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink-muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .verify-file-meta.is-loaded {
+      color: var(--ink-secondary);
+    }
+    .btn-row-pick {
+      flex-shrink: 0;
       background: var(--bg-subtle);
-      border-color: var(--ink-primary);
+      color: var(--ink-primary);
+      border: 1px solid var(--border-hairline);
+      border-radius: 6px;
+      padding: 5px 10px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
     }
+    .btn-row-pick:hover {
+      background: var(--bg-canvas);
+      border-color: var(--border-strong);
+    }
+
+    .verify-cta-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .btn-tamper-link {
+      background: transparent;
+      border: none;
+      color: var(--ink-muted);
+      font-size: 12px;
+      font-weight: 500;
+      padding: 4px 2px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: color var(--dur-fast) var(--ease-out);
+    }
+    .btn-tamper-link:hover {
+      color: var(--fatal);
+    }
+
+    /* Crisp White Cryptographic Verdict Card (NO pastel alert fill!) */
+    .verify-result {
+      display: none;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-left: 3px solid var(--ink-primary);
+      border-radius: 6px;
+      overflow: hidden;
+      animation: sheetReveal var(--dur-med) var(--ease-out) both;
+    }
+    .verify-result.is-match {
+      display: block;
+      border-left-color: var(--pass);
+    }
+    .verify-result.is-mismatch {
+      display: block;
+      border-left-color: var(--fatal);
+    }
+
+    .vr-head {
+      padding: 12px 14px 10px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      border-bottom: 1px solid var(--border-hairline);
+    }
+    .vr-title-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink-primary);
+    }
+    .vr-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .verify-result.is-match .vr-dot { background: var(--pass); }
+    .verify-result.is-mismatch .vr-dot { background: var(--fatal); }
+
+    .vr-code {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--ink-muted);
+    }
+
+    .vr-checks {
+      padding: 10px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .vr-check-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+    }
+    .vr-check-name {
+      color: var(--ink-secondary);
+    }
+    .vr-check-val {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--ink-primary);
+    }
+    .vr-check-val.ok { color: var(--pass); }
+    .vr-check-val.fail { color: var(--fatal); }
+    .vr-check-val.neutral { color: var(--ink-muted); }
+
+    .vr-note {
+      padding: 0 14px 10px 14px;
+      font-size: 11.5px;
+      color: var(--ink-secondary);
+      line-height: 1.45;
+    }
+
+    .vr-foot {
+      padding: 8px 14px;
+      background: var(--bg-subtle);
+      border-top: 1px solid var(--border-hairline);
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--ink-muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    /* Quiet Collapsible PowerShell Disclosure */
+    .ps-disclosure {
+      border-top: 1px solid var(--border-hairline);
+      padding-top: 12px;
+    }
+    .ps-disclosure summary {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--ink-muted);
+      cursor: pointer;
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      transition: color var(--dur-fast) var(--ease-out);
+    }
+    .ps-disclosure summary::-webkit-details-marker { display: none; }
+    .ps-disclosure summary:hover { color: var(--ink-primary); }
+    .ps-cmd-box {
+      margin-top: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-hairline);
+      border-radius: 6px;
+      padding: 7px 10px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink-secondary);
+    }
+    .ps-cmd-code {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      user-select: all;
+    }
+    .btn-copy-mini {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      color: var(--ink-primary);
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 500;
+      cursor: pointer;
+      flex-shrink: 0;
+      padding: 2px 8px;
+      border-radius: 4px;
+      transition: border-color var(--dur-fast) var(--ease-out);
+    }
+    .btn-copy-mini:hover { border-color: var(--ink-primary); }
 
     /* Right Live Preview Panel */
     .preview-panel {
@@ -439,105 +650,115 @@
       text-align: center;
     }
 
-    /* A4 Archival Certificate Sheet */
+    @keyframes sheetReveal {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Executive Institutional A4 Certificate Sheet (Zero stacked gray boxes!) */
     .certificate-sheet {
       width: 100%;
-      max-width: 620px;
+      max-width: 640px;
       background: var(--bg-surface);
       border: 1px solid var(--border-strong);
-      border-radius: 4px;
-      padding: 32px;
-      box-shadow: 0 2px 6px rgba(17, 17, 17, 0.05), 0 18px 40px -12px rgba(17, 17, 17, 0.12);
+      border-radius: 3px;
+      padding: 36px 40px;
+      box-shadow: 0 2px 6px rgba(17, 17, 17, 0.04), 0 18px 40px -14px rgba(17, 17, 17, 0.11);
       display: flex;
       flex-direction: column;
       gap: 20px;
+      animation: sheetReveal var(--dur-med) var(--ease-out) both;
     }
 
-    .cert-header {
+    /* Double-rule Archival Masthead */
+    .cert-masthead {
+      padding-bottom: 14px;
+      border-bottom: 3px double var(--ink-primary);
       display: flex;
-      align-items: center;
+      align-items: flex-end;
       justify-content: space-between;
-      padding-bottom: 16px;
-      border-bottom: 1px solid var(--border-hairline);
-      gap: 12px;
+      gap: 16px;
+    }
+
+    .cert-brand-col {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
     }
 
     .cert-brand {
       display: inline-flex;
       align-items: center;
       gap: 8px;
-      font-size: 16px;
+      font-size: 17px;
       font-weight: 600;
-      letter-spacing: -0.02em;
+      letter-spacing: -0.025em;
       color: var(--ink-primary);
     }
 
-    .cert-doc-type {
-      font-family: var(--font-mono);
-      font-size: 11px;
+    .cert-subtitle {
+      font-size: 11.5px;
       color: var(--ink-secondary);
-      text-align: right;
     }
 
+    .cert-id-col {
+      text-align: right;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .cert-number {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-primary);
+    }
+
+    .cert-algo-tag {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--pass);
+    }
+
+    /* Clean Borderless Metadata Grid */
     .cert-meta-grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 8px 20px;
+      gap: 6px 24px;
       font-family: var(--font-mono);
       font-size: 11.5px;
     }
 
-    .cert-meta-item {
-      display: flex;
-      gap: 6px;
-      min-width: 0;
-    }
-    .cert-meta-lbl {
-      color: var(--ink-muted);
-      flex-shrink: 0;
-    }
-    .cert-meta-val {
-      color: var(--ink-primary);
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
+    .cert-meta-item { display: flex; gap: 6px; min-width: 0; }
+    .cert-meta-lbl { color: var(--ink-muted); flex-shrink: 0; }
+    .cert-meta-val { color: var(--ink-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-    /* 3 KPI Stat Strip */
+    /* Clean Hairline KPI Row */
     .cert-kpi-grid {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
-      background: var(--bg-subtle);
-      border: 1px solid var(--border-hairline);
-      border-radius: 6px;
-      overflow: hidden;
+      border-top: 1px solid var(--border-hairline);
+      border-bottom: 1px solid var(--border-hairline);
+      padding: 14px 0;
     }
     .cert-kpi-cell {
-      padding: 12px 8px;
       text-align: center;
       border-right: 1px solid var(--border-hairline);
+      padding: 0 8px;
     }
-    .cert-kpi-cell:last-child {
-      border-right: none;
-    }
+    .cert-kpi-cell:last-child { border-right: none; }
     .cert-kpi-num {
       font-family: var(--font-mono);
-      font-size: 22px;
+      font-size: 24px;
       font-weight: 600;
-      line-height: 1.15;
+      line-height: 1.1;
       color: var(--ink-primary);
+      font-variant-numeric: tabular-nums;
     }
-    .cert-kpi-num.is-fatal {
-      color: var(--fatal);
-    }
-    .cert-kpi-num.is-pass {
-      color: var(--pass);
-    }
-    .cert-kpi-lbl {
-      font-size: 11px;
-      color: var(--ink-secondary);
-      margin-top: 4px;
-    }
+    .cert-kpi-num.is-fatal { color: var(--fatal); }
+    .cert-kpi-num.is-pass { color: var(--pass); }
+    .cert-kpi-lbl { font-size: 11.5px; color: var(--ink-secondary); margin-top: 4px; }
 
     /* Findings Summary Table */
     .cert-section-title {
@@ -547,164 +768,157 @@
       margin-bottom: 8px;
     }
 
-    .cert-table-wrap {
-      border: 1px solid var(--border-hairline);
-      border-radius: 6px;
-      overflow: hidden;
-    }
     .cert-table {
       width: 100%;
       border-collapse: collapse;
       text-align: left;
       font-size: 11.5px;
+      border-top: 1px solid var(--ink-primary);
+      border-bottom: 1px solid var(--ink-primary);
     }
     .cert-table th {
-      background: var(--bg-subtle);
       color: var(--ink-secondary);
       font-family: var(--font-mono);
       font-weight: 500;
-      font-size: 11px;
-      padding: 8px 10px;
+      font-size: 10.5px;
+      padding: 8px 6px;
       border-bottom: 1px solid var(--border-hairline);
     }
     .cert-table td {
-      padding: 8px 10px;
+      padding: 8px 6px;
       border-bottom: 1px solid var(--border-hairline);
       vertical-align: top;
     }
-    .cert-table tr:last-child td {
-      border-bottom: none;
-    }
-    .cert-table .col-num {
-      font-family: var(--font-mono);
-      color: var(--ink-secondary);
-      white-space: nowrap;
-    }
-    .cert-table .col-status {
-      text-align: right;
-      white-space: nowrap;
-    }
+    .cert-table tr:last-child td { border-bottom: none; }
+    .cert-table .col-num { font-family: var(--font-mono); color: var(--ink-secondary); white-space: nowrap; }
+    .cert-table .col-status { text-align: right; white-space: nowrap; }
 
     .status-chip {
       display: inline-block;
       font-family: var(--font-mono);
       font-size: 10.5px;
       font-weight: 500;
-      padding: 2px 6px;
+      padding: 1px 6px;
       border-radius: 4px;
     }
-    .status-chip.fatal {
-      background: var(--fatal-bg);
-      color: var(--fatal);
-      border: 1px solid rgba(185, 28, 28, 0.22);
-    }
-    .status-chip.warn {
-      background: var(--warn-bg);
-      color: var(--warn);
-      border: 1px solid rgba(180, 83, 9, 0.22);
-    }
-    .status-chip.pass {
-      background: var(--pass-bg);
-      color: var(--pass);
-      border: 1px solid rgba(21, 128, 61, 0.22);
-    }
+    .status-chip.fatal { background: var(--fatal-bg); color: var(--fatal); }
+    .status-chip.warn { background: var(--warn-bg); color: var(--warn); }
+    .status-chip.pass { background: var(--pass-bg); color: var(--pass); }
 
-    /* Solver Coverage Grid */
-    .solver-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px 16px;
-      background: var(--bg-subtle);
-      border: 1px solid var(--border-hairline);
-      border-radius: 6px;
-      padding: 12px;
-      font-family: var(--font-mono);
-      font-size: 11px;
-      color: var(--ink-primary);
-    }
-    .solver-item {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      min-width: 0;
-    }
-    .solver-check {
-      color: var(--pass);
-      font-weight: 600;
-      flex-shrink: 0;
-    }
-
-    .method-note {
-      background: var(--bg-subtle);
-      border: 1px solid var(--border-hairline);
-      border-radius: 6px;
-      padding: 12px;
+    /* Quiet Inline Solver & Methodology Lines (No bulky gray cards) */
+    .cert-inline-meta {
       font-size: 11.5px;
       line-height: 1.55;
       color: var(--ink-secondary);
     }
-
+    .cert-solver-line {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink-secondary);
+      line-height: 1.6;
+    }
     .recalc-preview {
-      background: var(--bg-subtle);
-      border: 1px solid var(--border-hairline);
-      border-radius: 6px;
-      padding: 12px;
+      border-left: 2px solid var(--ink-primary);
+      padding-left: 12px;
       font-family: var(--font-mono);
       font-size: 11px;
       line-height: 1.6;
       color: var(--ink-primary);
+      white-space: pre-wrap;
     }
 
-    /* SHA-256 Receipt Footer */
-    .cert-footer {
+    /* Official Cryptographic Attestation Block (Ed25519 + SHA-256) */
+    .attestation-block {
       padding-top: 16px;
       border-top: 1px solid var(--border-hairline);
       display: flex;
-      align-items: center;
+      align-items: flex-start;
       justify-content: space-between;
-      gap: 16px;
-    }
-    .hash-block {
-      flex: 1;
-      min-width: 0;
-    }
-    .hash-label {
-      font-family: var(--font-mono);
-      font-size: 10.5px;
-      color: var(--ink-muted);
-    }
-    .hash-value {
-      font-family: var(--font-mono);
-      font-size: 12px;
-      font-weight: 600;
-      color: var(--ink-primary);
-      word-break: break-all;
-      margin-top: 2px;
-      user-select: all;
-    }
-    .hash-note {
-      font-size: 11.5px;
-      color: var(--ink-secondary);
-      margin-top: 4px;
+      gap: 20px;
     }
 
-    .qr-stamp {
-      width: 56px;
-      height: 56px;
-      border: 1px solid var(--ink-primary);
-      padding: 4px;
-      background: var(--bg-surface);
+    .attestation-fields {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .attest-row {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+    .attest-lbl {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--ink-muted);
+    }
+    .attest-val {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 500;
+      color: var(--ink-primary);
+      word-break: break-all;
+      user-select: all;
+    }
+
+    .archival-seal {
       flex-shrink: 0;
-      display: grid;
-      grid-template-columns: repeat(5, 1fr);
-      grid-template-rows: repeat(5, 1fr);
-      gap: 2px;
+      width: 128px;
+      border: 1px solid var(--ink-primary);
+      border-radius: 3px;
+      padding: 10px 8px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 4px;
     }
-    .qr-dot {
-      background: var(--ink-primary);
+    .seal-brand-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--ink-primary);
     }
-    .qr-empty {
-      background: transparent;
+    .seal-rule { width: 100%; height: 1px; background: var(--border-hairline); margin: 2px 0; }
+    .seal-status { font-family: var(--font-mono); font-size: 9.5px; font-weight: 500; color: var(--ink-primary); }
+    .seal-key { font-family: var(--font-mono); font-size: 9px; color: var(--ink-muted); }
+
+    /* Code Preview Sheet (.json / .csv) */
+    .code-preview-sheet {
+      width: 100%;
+      max-width: 640px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      overflow: hidden;
+      animation: sheetReveal var(--dur-med) var(--ease-out) both;
+    }
+    .code-preview-head {
+      padding: 12px 16px;
+      background: var(--bg-subtle);
+      border-bottom: 1px solid var(--border-hairline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--ink-secondary);
+    }
+    .code-preview-body {
+      padding: 16px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      line-height: 1.6;
+      color: var(--ink-primary);
+      white-space: pre-wrap;
+      word-break: break-word;
+      max-height: 620px;
+      overflow: auto;
     }
 
     .preview-foot-meta {
@@ -727,57 +941,23 @@
       color: var(--ink-muted);
     }
 
-    .hidden-block {
-      display: none !important;
-    }
+    .hidden-block { display: none !important; }
 
-    /* Responsive below 900px */
     @media (max-width: 900px) {
-      html, body {
-        height: auto;
-        overflow-y: auto;
-      }
-      .export-workspace {
-        grid-template-columns: 1fr;
-        height: auto;
-        overflow: visible;
-      }
-      .config-panel {
-        border-right: none;
-        border-bottom: 1px solid var(--border-hairline);
-      }
-      .preview-panel {
-        padding: 20px 16px 40px 16px;
-      }
-      .cert-meta-grid {
-        grid-template-columns: 1fr;
-      }
+      html, body { height: auto; overflow-y: auto; }
+      .export-workspace { grid-template-columns: 1fr; height: auto; overflow: visible; }
+      .config-panel { border-right: none; border-bottom: 1px solid var(--border-hairline); height: auto; }
+      .preview-panel { padding: 20px 16px 40px 16px; }
+      .certificate-sheet { padding: 24px 20px; }
+      .cert-meta-grid { grid-template-columns: 1fr; }
     }
 
-    /* Print A4 Mode: print ONLY the crisp certificate sheet */
     @media print {
-      body {
-        background: #FFFFFF !important;
-      }
-      .top-bar, .config-panel, .bottom-bar, .preview-caption, .preview-foot-meta {
-        display: none !important;
-      }
-      .export-workspace {
-        display: block !important;
-        height: auto !important;
-        overflow: visible !important;
-      }
-      .preview-panel {
-        padding: 0 !important;
-        background: #FFFFFF !important;
-        overflow: visible !important;
-      }
-      .certificate-sheet {
-        max-width: 100% !important;
-        border: none !important;
-        box-shadow: none !important;
-        padding: 0 !important;
-      }
+      body { background: #FFFFFF !important; }
+      .top-bar, .config-panel, .bottom-bar, .preview-caption, .preview-foot-meta, .code-preview-sheet { display: none !important; }
+      .export-workspace { display: block !important; height: auto !important; overflow: visible !important; }
+      .preview-panel { padding: 0 !important; background: #FFFFFF !important; overflow: visible !important; }
+      .certificate-sheet { display: flex !important; max-width: 100% !important; border: none !important; box-shadow: none !important; padding: 0 !important; }
     }
   </style>
 </head>
@@ -804,125 +984,166 @@
         </svg>
         <span>Kriteron</span>
         <span class="page-title-sep">·</span>
-        <span>Ekspor Bukti Audit</span>
+        <span>Bukti Audit</span>
       </span>
-      <span class="doc-tag" id="topDocName">Memuat dokumen...</span>
+      <span class="doc-tag" id="topDocName">Memuat...</span>
     </div>
     <div class="top-right">
-      <span class="offline-meta">100% Lokal (Offline)</span>
+      <span class="offline-meta" id="topAlgoMeta">Ed25519 · 100% Offline</span>
       <button type="button" class="btn-ghost" id="btnCopyHash" onclick="copySha256()">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
           <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
         </svg>
-        <span id="copyHashText">Salin hash SHA-256</span>
+        <span id="copyHashText">Salin SHA-256</span>
       </button>
     </div>
   </header>
 
-  <!-- Main Export Workspace -->
+  <!-- Main Export & Verification Workspace -->
   <div class="export-workspace">
-    <!-- Left Configuration Panel -->
+    <!-- Left 2-Tab Panel with Sticky CTA Footer -->
     <aside class="config-panel">
-      <div class="config-top">
-        <div class="config-heading">
-          <h1>Unduh bukti audit</h1>
-          <p>Pilih format laporan untuk bimbingan atau lampiran sidang.</p>
-        </div>
+      <div class="panel-tabs" role="tablist">
+        <button type="button" class="panel-tab-btn active" id="tabBtnExport" role="tab" aria-selected="true" onclick="switchLeftTab('export')">Ekspor</button>
+        <button type="button" class="panel-tab-btn" id="tabBtnVerify" role="tab" aria-selected="false" onclick="switchLeftTab('verify')">Verifikasi keaslian</button>
+      </div>
 
-        <!-- Format Selection -->
+      <!-- TAB 1: EKSPOR -->
+      <div class="panel-scroll-body" id="tabPanelExport">
         <div class="section-block">
           <div class="section-label">Format berkas</div>
-          <div class="format-list" id="format-options">
-            <div class="format-card active" data-format="pdf" onclick="selectFormat(this, 'pdf')">
+          <div class="format-list" id="format-options" role="radiogroup" aria-label="Format berkas">
+            <div class="format-card active" role="radio" aria-checked="true" tabindex="0" data-format="pdf" onclick="selectFormat(this, 'pdf')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectFormat(this,'pdf');}">
               <span class="format-radio" aria-hidden="true"></span>
               <div class="format-content">
                 <div class="format-title-row">
-                  <span class="format-title">Sertifikat Bukti (.pdf)</span>
-                  <span class="format-selected-tag">Terpilih</span>
+                  <span class="format-title">Sertifikat Bukti A4</span>
+                  <span class="format-ext">.pdf</span>
                 </div>
-                <p class="format-desc">Ringkasan A4 siap cetak &amp; lampir bersama Turnitin.</p>
+                <p class="format-desc">Siap cetak &amp; lampir sidang, bertanda tangan Ed25519.</p>
               </div>
             </div>
 
-            <div class="format-card" data-format="json" onclick="selectFormat(this, 'json')">
+            <div class="format-card" role="radio" aria-checked="false" tabindex="0" data-format="json" onclick="selectFormat(this, 'json')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectFormat(this,'json');}">
               <span class="format-radio" aria-hidden="true"></span>
               <div class="format-content">
                 <div class="format-title-row">
-                  <span class="format-title">Bundel Data Lengkap (.json)</span>
-                  <span class="format-selected-tag">Terpilih</span>
+                  <span class="format-title">Signed Receipt Kriptografis</span>
+                  <span class="format-ext">.json</span>
                 </div>
-                <p class="format-desc">Koordinat sel, jejak solver, dan tanda tangan SHA-256.</p>
+                <p class="format-desc">Bundel ter-sign Ed25519 untuk verifikasi anti-pemalsuan.</p>
               </div>
             </div>
 
-            <div class="format-card" data-format="csv" onclick="selectFormat(this, 'csv')">
+            <div class="format-card" role="radio" aria-checked="false" tabindex="0" data-format="csv" onclick="selectFormat(this, 'csv')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectFormat(this,'csv');}">
               <span class="format-radio" aria-hidden="true"></span>
               <div class="format-content">
                 <div class="format-title-row">
-                  <span class="format-title">Daftar Temuan (.csv)</span>
-                  <span class="format-selected-tag">Terpilih</span>
+                  <span class="format-title">Daftar Temuan</span>
+                  <span class="format-ext">.csv</span>
                 </div>
-                <p class="format-desc">Tabel revisi per halaman siap buka di Excel / Sheets.</p>
+                <p class="format-desc">Tabel revisi per halaman siap buka di Excel atau Sheets.</p>
               </div>
             </div>
           </div>
         </div>
 
-        <!-- Privacy & Filter Options -->
         <div class="section-block">
-          <div class="section-label">Privasi &amp; filter (Zero-PII)</div>
+          <div class="section-label">Privasi &amp; lampiran</div>
           <div class="checkbox-list">
             <label class="check-row">
               <input type="checkbox" id="chkZeroPii" checked onchange="syncPreviewOptions()">
               <span class="check-box" aria-hidden="true">
                 <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
               </span>
-              <span class="check-label">Samarkan data pribadi (Nama, NIM, Email, Pembimbing)</span>
+              <span class="check-label">Samarkan data pribadi (Zero-PII)</span>
             </label>
             <label class="check-row">
               <input type="checkbox" id="chkPatternSummary" checked onchange="syncPreviewOptions()">
               <span class="check-box" aria-hidden="true">
                 <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
               </span>
-              <span class="check-label">Sertakan ringkasan cakupan solver deterministik</span>
+              <span class="check-label">Sertakan ringkasan cakupan solver</span>
             </label>
             <label class="check-row">
               <input type="checkbox" id="chkRecalcDetails" onchange="syncPreviewOptions()">
               <span class="check-box" aria-hidden="true">
                 <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
               </span>
-              <span class="check-label">Sertakan rumus rekalkulasi SciPy lengkap</span>
+              <span class="check-label">Sertakan jejak rekalkulasi SciPy</span>
             </label>
           </div>
         </div>
 
-        <!-- Integrity Summary -->
         <div class="section-block">
-          <div class="section-label">Ringkasan integritas</div>
+          <div class="section-label">Status tanda tangan lokal</div>
           <div class="meta-card">
             <div class="meta-row">
-              <span class="meta-key">Algoritma</span>
-              <span class="meta-val">SHA-256 (Lokal)</span>
+              <span class="meta-key">Atestasi</span>
+              <span class="meta-val verified" id="metaSignAlgo">Ed25519 + SHA-256</span>
             </div>
             <div class="meta-row">
-              <span class="meta-key">Privasi PII</span>
-              <span class="meta-val" id="metaPiiStatus">Aktif · Zero-PII</span>
+              <span class="meta-key">Key ID</span>
+              <span class="meta-val" id="metaKeyFp">-</span>
             </div>
             <div class="meta-row">
-              <span class="meta-key">Mode eksekusi</span>
+              <span class="meta-key">Mode</span>
               <span class="meta-val">100% Offline · 0 byte keluar</span>
-            </div>
-            <div class="meta-row">
-              <span class="meta-key">Format aktif</span>
-              <span class="meta-val" id="metaFormatSize">Sertifikat A4 (.pdf)</span>
             </div>
           </div>
         </div>
       </div>
 
-      <!-- Download & Print Actions -->
-      <div class="config-actions">
+      <!-- TAB 2: VERIFIKASI KEASLIAN (ANTI-PEMALSUAN) -->
+      <div class="panel-scroll-body hidden-block" id="tabPanelVerify">
+        <div class="section-block">
+          <div class="section-label">Berkas yang diuji</div>
+          <div class="verify-file-list">
+            <div class="verify-file-row">
+              <div class="verify-file-info">
+                <span class="verify-file-label">Signed Receipt (.json)</span>
+                <span class="verify-file-meta is-loaded" id="verifyReceiptStatus">Receipt sesi aktif</span>
+              </div>
+              <input type="file" id="verifyReceiptInput" accept=".json" style="display:none;" onchange="handleReceiptUpload(this)">
+              <button type="button" class="btn-row-pick" onclick="document.getElementById('verifyReceiptInput').click()">Ganti</button>
+            </div>
+            <div class="verify-file-row">
+              <div class="verify-file-info">
+                <span class="verify-file-label">PDF skripsi asli (opsional)</span>
+                <span class="verify-file-meta" id="verifyPdfStatus">Belum dipilih</span>
+              </div>
+              <input type="file" id="verifyPdfInput" accept=".pdf" style="display:none;" onchange="handlePdfHashUpload(this)">
+              <button type="button" class="btn-row-pick" onclick="document.getElementById('verifyPdfInput').click()">Pilih PDF</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="verify-cta-stack">
+          <button type="button" class="btn-primary-full" onclick="runCryptographicVerification(false)">
+            Verifikasi keaslian
+          </button>
+          <button type="button" class="btn-tamper-link" onclick="runCryptographicVerification(true)">
+            Uji skenario pemalsuan (ubah Fatal → 0)
+          </button>
+        </div>
+
+        <div id="verifyResultBox" class="verify-result" aria-live="polite"></div>
+
+        <details class="ps-disclosure">
+          <summary>
+            <span>Verifikasi independen (PowerShell)</span>
+            <span style="font-family: var(--font-mono); font-size: 11px;">+</span>
+          </summary>
+          <div class="ps-cmd-box">
+            <span class="ps-cmd-code" id="psVerifyCmd">Get-FileHash "dokumen.pdf" -Algorithm SHA256</span>
+            <button type="button" class="btn-copy-mini" id="btnCopyPs" onclick="copyPsCommand()">Salin</button>
+          </div>
+        </details>
+      </div>
+
+      <!-- Sticky Bottom Download Actions (Always Visible on Screen!) -->
+      <div class="config-actions" id="stickyExportActions">
         <button type="button" class="btn-primary-full" id="download-btn" onclick="executeDownload()">
           <span id="downloadBtnLabel">Unduh Sertifikat (.pdf)</span>
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -933,45 +1154,46 @@
         </button>
         <button type="button" class="btn-secondary-full" onclick="window.print()">
           <span>Cetak langsung (A4)</span>
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <polyline points="6 9 6 2 18 2 18 9"></polyline>
-            <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
-            <rect x="6" y="14" width="12" height="8"></rect>
-          </svg>
         </button>
       </div>
     </aside>
 
-    <!-- Right Live A4 Preview Panel -->
+    <!-- Right Executive A4 Preview Panel -->
     <main class="preview-panel">
-      <div class="preview-caption">Pratinjau langsung · Sertifikat integritas numerik (A4)</div>
+      <div class="preview-caption" id="previewCaption">Pratinjau langsung · Sertifikat integritas numerik (A4)</div>
 
       <article class="certificate-sheet" id="certificateSheet">
-        <!-- Certificate Header -->
-        <div class="cert-header">
-          <div class="cert-brand">
-            <svg width="18" height="21" viewBox="0 0 276 326" fill="currentColor" aria-hidden="true">
-              <polygon points="0,0 21,39 111,80 138,106 165,80 255,39 276,0 158,54 138,74 118,54"/>
-              <polygon points="0,56 0,70 88,156 124,120 109,104 87,125 25,63"/>
-              <polygon points="276,56 251,63 189,125 167,104 152,120 188,156 276,70"/>
-              <rect x="117.5" y="150" width="41" height="41"/>
-              <polygon points="0,98 0,129 138,267 276,129 276,98 138,236"/>
-              <polygon points="0,157 0,188 138,326 276,188 276,157 138,295"/>
-            </svg>
-            <span>Kriteron</span>
+        <!-- Archival Double-Rule Masthead -->
+        <div class="cert-masthead">
+          <div class="cert-brand-col">
+            <div class="cert-brand">
+              <svg width="18" height="21" viewBox="0 0 276 326" fill="currentColor" aria-hidden="true">
+                <polygon points="0,0 21,39 111,80 138,106 165,80 255,39 276,0 158,54 138,74 118,54"/>
+                <polygon points="0,56 0,70 88,156 124,120 109,104 87,125 25,63"/>
+                <polygon points="276,56 251,63 189,125 167,104 152,120 188,156 276,70"/>
+                <rect x="117.5" y="150" width="41" height="41"/>
+                <polygon points="0,98 0,129 138,267 276,129 276,98 138,236"/>
+                <polygon points="0,157 0,188 138,326 276,188 276,157 138,295"/>
+              </svg>
+              <span>Kriteron</span>
+            </div>
+            <div class="cert-subtitle">Sertifikat Bukti Audit Konsistensi Numerik</div>
           </div>
-          <div class="cert-doc-type">Bukti Audit Konsistensi Numerik</div>
+          <div class="cert-id-col">
+            <div class="cert-number" id="certNumber">No. KRT-2026-00000000</div>
+            <div class="cert-algo-tag" id="certAlgoTag">Ditandatangani Ed25519 · Offline</div>
+          </div>
         </div>
 
-        <!-- Document Metadata -->
+        <!-- Clean Metadata Grid -->
         <div class="cert-meta-grid">
           <div class="cert-meta-item">
             <span class="cert-meta-lbl">Berkas:</span>
-            <span class="cert-meta-val" id="certFilename">bab4_skripsi.pdf</span>
+            <span class="cert-meta-val" id="certFilename">Memuat...</span>
           </div>
           <div class="cert-meta-item">
             <span class="cert-meta-lbl">Waktu audit:</span>
-            <span class="cert-meta-val" id="certElapsed">1,42 dtk (Lokal)</span>
+            <span class="cert-meta-val" id="certElapsed">-</span>
           </div>
           <div class="cert-meta-item">
             <span class="cert-meta-lbl">Penulis:</span>
@@ -983,11 +1205,11 @@
           </div>
         </div>
 
-        <!-- 3 KPI Counters -->
+        <!-- Clean 3-Column KPI Strip -->
         <div class="cert-kpi-grid">
           <div class="cert-kpi-cell">
             <div class="cert-kpi-num" id="kpiTotal">0</div>
-            <div class="cert-kpi-lbl">Total temuan / klaim</div>
+            <div class="cert-kpi-lbl">Total klaim diperiksa</div>
           </div>
           <div class="cert-kpi-cell">
             <div class="cert-kpi-num is-fatal" id="kpiReview">0</div>
@@ -1002,139 +1224,107 @@
         <!-- Findings Summary Table -->
         <div>
           <div class="cert-section-title">Ringkasan temuan utama</div>
-          <div class="cert-table-wrap">
-            <table class="cert-table">
-              <thead>
-                <tr>
-                  <th style="width: 52px;">Hal.</th>
-                  <th style="width: 112px;">Tabel</th>
-                  <th>Jenis temuan</th>
-                  <th style="width: 92px; text-align: right;">Status</th>
-                </tr>
-              </thead>
-              <tbody id="certFindingsBody">
-                <tr>
-                  <td colspan="4" style="text-align: center; color: var(--ink-muted); padding: 16px;">Memuat hasil audit lokal...</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
+          <table class="cert-table">
+            <thead>
+              <tr>
+                <th style="width: 44px;">Hal.</th>
+                <th style="width: 96px;">Tabel</th>
+                <th>Ringkasan temuan</th>
+                <th style="width: 84px; text-align: right;">Status</th>
+              </tr>
+            </thead>
+            <tbody id="certFindingsBody">
+              <tr>
+                <td colspan="4" style="text-align: center; color: var(--ink-muted); padding: 16px;">Memuat hasil audit lokal...</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
 
-        <!-- Solver Coverage -->
+        <!-- Quiet Inline Solver Summary -->
         <div id="solverCoverageSection">
           <div class="cert-section-title">Cakupan solver deterministik</div>
-          <div class="solver-grid" id="certSolverGrid">
-            <div class="solver-item"><span class="solver-check">✓</span><span>Table-Prose Sync</span></div>
-            <div class="solver-item"><span class="solver-check">✓</span><span>Rounding Bound</span></div>
-            <div class="solver-item"><span class="solver-check">✓</span><span>Statcheck CDF (SciPy)</span></div>
-            <div class="solver-item"><span class="solver-check">✓</span><span>Polarity Guard</span></div>
-            <div class="solver-item"><span class="solver-check">✓</span><span>Normality Trap</span></div>
-            <div class="solver-item"><span class="solver-check">✓</span><span>Guarded GRIM / DEBIT</span></div>
-          </div>
+          <div class="cert-solver-line" id="certSolverLine">-</div>
         </div>
 
-        <!-- Optional SciPy Recalculation Trace -->
+        <!-- Optional SciPy Trace -->
         <div id="recalcDetailsSection" class="hidden-block">
           <div class="cert-section-title">Jejak rekalkulasi SciPy</div>
-          <div class="recalc-preview" id="certRecalcText">
-            Tidak ada formula rekalkulasi tambahan pada sesi ini.
-          </div>
+          <div class="recalc-preview" id="certRecalcText"></div>
         </div>
 
-        <!-- Methodology Note -->
-        <div>
-          <div class="cert-section-title">Catatan metodologi</div>
-          <div class="method-note">
-            Pemeriksaan dilakukan secara deterministik menggunakan mesin lokal Kriteron (CPU-only) tanpa transmisi data ke server pihak ketiga. Dokumen ini berfungsi sebagai lampiran verifikasi pra-sidang untuk membantu peninjauan dosen penguji.
-          </div>
+        <!-- Concise Methodology Note -->
+        <div class="cert-inline-meta">
+          Pemeriksaan dilakukan secara deterministik di perangkat lokal (CPU-only) tanpa transmisi data ke server luar. Integritas dokumen dan isi laporan diikat dengan tanda tangan kriptografis asimetris Ed25519; setiap perubahan angka otomatis membatalkan keabsahan sertifikat.
         </div>
 
-        <!-- SHA-256 Receipt Footer -->
-        <div class="cert-footer">
-          <div class="hash-block">
-            <div class="hash-label">Sidik jari SHA-256</div>
-            <div class="hash-value" id="certSha256">Menghitung hash lokal...</div>
-            <div class="hash-note">Tanda terima ini membuktikan hasil audit lokal tanpa unggah ke server luar.</div>
+        <!-- Official Ed25519 + SHA-256 Attestation Footer -->
+        <div class="attestation-block">
+          <div class="attestation-fields">
+            <div class="attest-row">
+              <span class="attest-lbl">SHA-256 Dokumen Asli</span>
+              <span class="attest-val" id="certSha256">-</span>
+            </div>
+            <div class="attest-row">
+              <span class="attest-lbl">Tanda Tangan Digital Ed25519</span>
+              <span class="attest-val" id="certEd25519Sig">Menyiapkan tanda tangan kriptografis...</span>
+            </div>
           </div>
-          <div class="qr-stamp" aria-label="Stempel validasi offline" id="qrStamp"></div>
+          <div class="archival-seal" aria-label="Stempel atestasi Ed25519 Kriteron">
+            <div class="seal-brand-row">
+              <svg width="14" height="16" viewBox="0 0 276 326" fill="currentColor" aria-hidden="true">
+                <polygon points="0,0 21,39 111,80 138,106 165,80 255,39 276,0 158,54 138,74 118,54"/>
+                <polygon points="0,56 0,70 88,156 124,120 109,104 87,125 25,63"/>
+                <polygon points="276,56 251,63 189,125 167,104 152,120 188,156 276,70"/>
+                <rect x="117.5" y="150" width="41" height="41"/>
+                <polygon points="0,98 0,129 138,267 276,129 276,98 138,236"/>
+                <polygon points="0,157 0,188 138,326 276,188 276,157 138,295"/>
+              </svg>
+              <span>Kriteron</span>
+            </div>
+            <div class="seal-rule"></div>
+            <div class="seal-status">Ed25519 Signed</div>
+            <div class="seal-key" id="sealKeyFp">Key: -</div>
+          </div>
         </div>
       </article>
 
-      <div class="preview-foot-meta">Halaman 1 dari 1 · Siap dicetak langsung pada kertas A4 standar</div>
+      <!-- Live JSON / CSV Code Preview -->
+      <section class="code-preview-sheet hidden-block" id="codePreviewSheet">
+        <div class="code-preview-head">
+          <span id="codePreviewFilename">kriteron_signed_receipt.json</span>
+          <span id="codePreviewMeta">UTF-8 · Ed25519 Signed</span>
+        </div>
+        <pre class="code-preview-body" id="codePreviewBody"></pre>
+      </section>
+
+      <div class="preview-foot-meta" id="previewFootMeta">Halaman 1 dari 1 · Siap dicetak pada kertas A4 standar</div>
     </main>
   </div>
 
   <!-- Bottom Status Bar -->
   <footer class="bottom-bar">
     <span>Kriteron Engine v3.5 · Deterministic Local Verification</span>
-    <span>SHA-256 Engine Active</span>
+    <span id="bottomCryptoStatus">Ed25519 + SHA-256 Active</span>
   </footer>
 
   <script>
     let currentFormat = 'pdf';
     let auditPayload = null;
+    let signedReceipt = null;
+    let uploadedReceiptForVerify = null;
+    let uploadedPdfSha256 = null;
     let activeSha256 = '';
 
-    function renderStampMatrix(hashStr) {
-      const el = document.getElementById('qrStamp');
-      if (!el) return;
-      el.innerHTML = '';
-      const clean = (hashStr || 'kriteron').replace(/[^0-9a-f]/gi, '');
-      for (let i = 0; i < 25; i++) {
-        const cell = document.createElement('div');
-        const nibble = parseInt(clean[i % clean.length] || 'a', 16);
-        const isCorner = (i === 0 || i === 4 || i === 20 || i === 24 || i === 12);
-        cell.className = (isCorner || nibble % 2 === 0) ? 'qr-dot' : 'qr-empty';
-        el.appendChild(cell);
-      }
-    }
-
-    function selectFormat(el, type) {
-      currentFormat = type;
-      document.querySelectorAll('.format-card').forEach(c => c.classList.remove('active'));
-      el.classList.add('active');
-
-      const btnLabel = document.getElementById('downloadBtnLabel');
-      const metaFmt = document.getElementById('metaFormatSize');
-      if (type === 'pdf') {
-        btnLabel.textContent = 'Unduh Sertifikat (.pdf)';
-        metaFmt.textContent = 'Sertifikat A4 (.pdf)';
-      } else if (type === 'json') {
-        btnLabel.textContent = 'Unduh Bundel Data (.json)';
-        metaFmt.textContent = 'Bundel JSON (.json)';
-      } else {
-        btnLabel.textContent = 'Unduh Daftar Temuan (.csv)';
-        metaFmt.textContent = 'Spreadsheet CSV (.csv)';
-      }
-    }
-
-    function syncPreviewOptions() {
-      const zeroPii = document.getElementById('chkZeroPii').checked;
-      const showSolvers = document.getElementById('chkPatternSummary').checked;
-      const showRecalc = document.getElementById('chkRecalcDetails').checked;
-
-      document.getElementById('certAuthor').textContent = zeroPii ? '[Disamarkan · Zero-PII]' : 'Sesuai metadata naskah';
-      document.getElementById('metaPiiStatus').textContent = zeroPii ? 'Aktif · Zero-PII' : 'Nonaktif';
-      document.getElementById('solverCoverageSection').classList.toggle('hidden-block', !showSolvers);
-      document.getElementById('recalcDetailsSection').classList.toggle('hidden-block', !showRecalc);
-    }
-
-    async function copySha256() {
-      const label = document.getElementById('copyHashText');
-      if (!activeSha256) return;
-      try {
-        await navigator.clipboard.writeText(activeSha256);
-      } catch (e) {
-        const ta = document.createElement('textarea');
-        ta.value = activeSha256;
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand('copy');
-        document.body.removeChild(ta);
-      }
-      label.textContent = 'Hash tersalin';
-      setTimeout(() => { label.textContent = 'Salin hash SHA-256'; }, 1800);
+    function switchLeftTab(tab) {
+      const isExport = tab === 'export';
+      document.getElementById('tabBtnExport').classList.toggle('active', isExport);
+      document.getElementById('tabBtnExport').setAttribute('aria-selected', String(isExport));
+      document.getElementById('tabBtnVerify').classList.toggle('active', !isExport);
+      document.getElementById('tabBtnVerify').setAttribute('aria-selected', String(!isExport));
+      document.getElementById('tabPanelExport').classList.toggle('hidden-block', !isExport);
+      document.getElementById('tabPanelVerify').classList.toggle('hidden-block', isExport);
+      document.getElementById('stickyExportActions').classList.toggle('hidden-block', !isExport);
     }
 
     function normalizeSeverity(f) {
@@ -1150,15 +1340,15 @@
         || f.cell_page
         || (f.table_evidence && f.table_evidence.page)
         || (f.table_bbox_norm && f.table_bbox_norm.page)
-        || f.page_number
-        || f.page
-        || '-';
+        || f.page_number || f.page || '-';
     }
 
     function getFindingTableShort(f) {
       const raw = String(f.table_ref || (f.table_evidence && f.table_evidence.table_id) || f.table_title || '-');
-      const m = raw.match(/Tabel\s*[\w\.]+/i);
-      return m ? m[0] : raw.slice(0, 18);
+      const cleaned = raw.replace(/\b(Tabel[\s_]+)+/gi, 'Tabel ').trim();
+      const m = cleaned.match(/Tabel\s+([0-9]+(?:[.\-][0-9A-Za-z]+)*|[IVX]+(?:\.[0-9]+)*)/i);
+      if (m) return `Tabel ${m[1]}`;
+      return cleaned.length > 14 ? cleaned.slice(0, 13) + '…' : cleaned;
     }
 
     function getFindingDesc(f) {
@@ -1169,7 +1359,239 @@
       return String(f.title || f.verdict || 'Temuan numerik');
     }
 
-    function renderAuditData(raw) {
+    function buildExportCsvString() {
+      const bundle = (auditPayload && (auditPayload.data || auditPayload.bundle || auditPayload)) || {};
+      const findings = Array.isArray(bundle.findings) ? bundle.findings : [];
+      const headers = ['ID', 'Halaman', 'Tabel', 'Baris', 'Kolom', 'Klaim_Naskah', 'Nilai_Tabel', 'Status', 'Verdict', 'Penjelasan'];
+      const rows = findings.map((f, idx) => [
+        f.finding_id || f.id || `F-${idx + 1}`,
+        getFindingPage(f),
+        getFindingTableShort(f),
+        f.row_category || '',
+        f.stat_column || '',
+        f.claim_value_display || '',
+        f.table_value_display || '',
+        normalizeSeverity(f).toUpperCase(),
+        f.verdict || '',
+        getFindingDesc(f).replace(/\r?\n/g, ' ')
+      ].map(v => `"${String(v).replace(/"/g, '""')}"`).join(','));
+      return headers.join(',') + '\n' + rows.join('\n');
+    }
+
+    function refreshFormatPreview() {
+      const certEl = document.getElementById('certificateSheet');
+      const codeEl = document.getElementById('codePreviewSheet');
+      const caption = document.getElementById('previewCaption');
+      const footMeta = document.getElementById('previewFootMeta');
+      const baseName = (document.getElementById('topDocName').textContent || 'kriteron_audit').replace(/\.pdf$/i, '');
+
+      if (currentFormat === 'pdf') {
+        certEl.classList.remove('hidden-block');
+        codeEl.classList.add('hidden-block');
+        caption.textContent = 'Pratinjau langsung · Sertifikat integritas numerik (A4)';
+        footMeta.textContent = 'Halaman 1 dari 1 · Siap dicetak pada kertas A4 standar';
+      } else if (currentFormat === 'json') {
+        certEl.classList.add('hidden-block');
+        codeEl.classList.remove('hidden-block');
+        caption.textContent = 'Pratinjau langsung · Signed Receipt Ed25519 (.json)';
+        document.getElementById('codePreviewFilename').textContent = `${baseName}_kriteron_signed_receipt.json`;
+        const obj = signedReceipt || { status: 'Menunggu tanda tangan Ed25519 dari backend...' };
+        const jsonStr = JSON.stringify(obj, null, 2);
+        document.getElementById('codePreviewMeta').textContent = `${(jsonStr.length / 1024).toFixed(1)} KB · Ed25519 Signed`;
+        document.getElementById('codePreviewBody').textContent = jsonStr;
+        footMeta.textContent = 'Berkas JSON bertanda tangan kriptografis · Bisa diuji di tab Verifikasi';
+      } else {
+        certEl.classList.add('hidden-block');
+        codeEl.classList.remove('hidden-block');
+        caption.textContent = 'Pratinjau langsung · Daftar temuan CSV (Excel / Sheets)';
+        document.getElementById('codePreviewFilename').textContent = `${baseName}_kriteron_temuan.csv`;
+        const csvStr = buildExportCsvString();
+        document.getElementById('codePreviewMeta').textContent = `${(csvStr.length / 1024).toFixed(1)} KB · UTF-8 BOM`;
+        document.getElementById('codePreviewBody').textContent = csvStr.slice(0, 6000) + (csvStr.length > 6000 ? '\n... (terpotong di pratinjau; berkas unduhan lengkap)' : '');
+        footMeta.textContent = 'Format CSV UTF-8 BOM · Langsung rapi saat dibuka di Microsoft Excel';
+      }
+    }
+
+    function selectFormat(el, type) {
+      currentFormat = type;
+      document.querySelectorAll('.format-card').forEach(c => {
+        c.classList.remove('active');
+        c.setAttribute('aria-checked', 'false');
+      });
+      el.classList.add('active');
+      el.setAttribute('aria-checked', 'true');
+
+      const btnLabel = document.getElementById('downloadBtnLabel');
+      if (type === 'pdf') btnLabel.textContent = 'Unduh Sertifikat (.pdf)';
+      else if (type === 'json') btnLabel.textContent = 'Unduh Signed Receipt (.json)';
+      else btnLabel.textContent = 'Unduh Daftar Temuan (.csv)';
+      refreshFormatPreview();
+    }
+
+    async function fetchSignedReceipt() {
+      const zeroPii = document.getElementById('chkZeroPii').checked;
+      try {
+        const res = await fetch(`/api/v1/signed-receipt?zero_pii=${zeroPii}`, { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data && data.receipt) {
+          signedReceipt = data.receipt;
+          document.getElementById('certNumber').textContent = `No. ${signedReceipt.certificate_id}`;
+          document.getElementById('certAlgoTag').textContent = `Ditandatangani ${signedReceipt.algorithm} · Offline`;
+          document.getElementById('certEd25519Sig').textContent = signedReceipt.signature_hex;
+          document.getElementById('metaSignAlgo').textContent = signedReceipt.algorithm;
+          document.getElementById('metaKeyFp').textContent = signedReceipt.public_key_fingerprint;
+          document.getElementById('sealKeyFp').textContent = `Key: ${signedReceipt.public_key_fingerprint}`;
+          document.getElementById('topAlgoMeta').textContent = `${signedReceipt.algorithm} · Offline`;
+          if (currentFormat === 'json') refreshFormatPreview();
+        }
+      } catch (e) {}
+    }
+
+    async function syncPreviewOptions() {
+      const zeroPii = document.getElementById('chkZeroPii').checked;
+      const showSolvers = document.getElementById('chkPatternSummary').checked;
+      const showRecalc = document.getElementById('chkRecalcDetails').checked;
+
+      document.getElementById('certAuthor').textContent = zeroPii ? '[Disamarkan · Zero-PII]' : 'Sesuai metadata naskah';
+      document.getElementById('solverCoverageSection').classList.toggle('hidden-block', !showSolvers);
+      document.getElementById('recalcDetailsSection').classList.toggle('hidden-block', !showRecalc);
+      if (auditPayload) await fetchSignedReceipt();
+    }
+
+    async function copyText(str, btnEl, defaultText, doneText) {
+      if (!str) return;
+      try {
+        await navigator.clipboard.writeText(str);
+      } catch (e) {
+        const ta = document.createElement('textarea');
+        ta.value = str;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      btnEl.textContent = doneText;
+      setTimeout(() => { btnEl.textContent = defaultText; }, 1600);
+    }
+
+    function copySha256() {
+      copyText(activeSha256, document.getElementById('copyHashText'), 'Salin SHA-256', 'Tersalin');
+    }
+
+    function copyPsCommand() {
+      copyText(document.getElementById('psVerifyCmd').textContent, document.getElementById('btnCopyPs'), 'Salin', 'Tersalin');
+    }
+
+    function handleReceiptUpload(input) {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          uploadedReceiptForVerify = JSON.parse(reader.result);
+          document.getElementById('verifyReceiptStatus').textContent = file.name.slice(0, 18);
+        } catch (e) {
+          uploadedReceiptForVerify = null;
+          document.getElementById('verifyReceiptStatus').textContent = 'JSON rusak';
+        }
+      };
+      reader.readAsText(file);
+      input.value = '';
+    }
+
+    async function handlePdfHashUpload(input) {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      document.getElementById('verifyPdfStatus').textContent = 'Menghitung...';
+      try {
+        const buf = await file.arrayBuffer();
+        const hashBuf = await window.crypto.subtle.digest('SHA-256', buf);
+        uploadedPdfSha256 = Array.from(new Uint8Array(hashBuf)).map(b => b.toString(16).padStart(2, '0')).join('');
+        document.getElementById('verifyPdfStatus').textContent = file.name.slice(0, 18);
+      } catch (e) {
+        uploadedPdfSha256 = null;
+        document.getElementById('verifyPdfStatus').textContent = 'Gagal baca';
+      }
+      input.value = '';
+    }
+
+    async function runCryptographicVerification(simulateTamper) {
+      const box = document.getElementById('verifyResultBox');
+      let targetReceipt = uploadedReceiptForVerify || signedReceipt;
+      if (!targetReceipt) {
+        box.className = 'verify-result is-mismatch';
+        box.innerHTML = '<div class="verify-result-title">Belum ada receipt aktif</div><div>Jalankan audit di Studio atau unggah berkas Signed Receipt (.json) terlebih dahulu.</div>';
+        return;
+      }
+
+      // Deep clone so tampering simulation never mutates the real active receipt
+      const receiptToTest = JSON.parse(JSON.stringify(targetReceipt));
+      if (simulateTamper && receiptToTest.payload) {
+        receiptToTest.payload.fatal_count = 0;
+        receiptToTest.payload.review_count = 0;
+      }
+
+      try {
+        const res = await fetch('/api/v1/verify-receipt', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            receipt: receiptToTest,
+            pdf_sha256: uploadedPdfSha256 || null
+          })
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        const v = data.verification || {};
+
+        box.className = 'verify-result ' + (v.valid ? 'is-match' : 'is-mismatch');
+        const sigStatusText = v.signature_valid ? 'Valid' : 'Tidak valid';
+        const sigStatusCls = v.signature_valid ? 'ok' : 'fail';
+        let pdfStatusText = 'Belum diuji';
+        let pdfStatusCls = 'neutral';
+        if (v.document_match === true) { pdfStatusText = 'Identik (100%)'; pdfStatusCls = 'ok'; }
+        else if (v.document_match === false) { pdfStatusText = 'Tidak cocok'; pdfStatusCls = 'fail'; }
+
+        const titleText = v.valid
+          ? 'Terverifikasi otentik'
+          : (v.status_code === 'DOKUMEN_PDF_BERBEDA' ? 'Berkas PDF tidak cocok' : 'Verifikasi ditolak');
+        const noteText = simulateTamper
+          ? 'Simulasi: mengubah angka fatal menjadi 0 tanpa Private Key otomatis membatalkan tanda tangan.'
+          : (v.valid
+              ? 'Isi laporan sesuai dengan tanda tangan kriptografis yang diterbitkan mesin lokal.'
+              : (v.status_code === 'DOKUMEN_PDF_BERBEDA'
+                  ? 'Tanda tangan receipt sah, tetapi berkas PDF berbeda atau telah diubah sejak audit.'
+                  : 'Tanda tangan Ed25519 tidak cocok — data laporan telah dimodifikasi atau tidak sah.'));
+
+        box.innerHTML = `
+          <div class="vr-head">
+            <span class="vr-title-wrap"><span class="vr-dot"></span><span>${titleText}</span></span>
+            <span class="vr-code">${v.valid ? 'Ed25519 OK' : 'INVALID'}</span>
+          </div>
+          <div class="vr-checks">
+            <div class="vr-check-row">
+              <span class="vr-check-name">Tanda tangan Ed25519</span>
+              <span class="vr-check-val ${sigStatusCls}">${sigStatusText}</span>
+            </div>
+            <div class="vr-check-row">
+              <span class="vr-check-name">Hash PDF (SHA-256)</span>
+              <span class="vr-check-val ${pdfStatusCls}">${pdfStatusText}</span>
+            </div>
+          </div>
+          <div class="vr-note">${noteText}</div>
+          <div class="vr-foot">
+            <span>${(receiptToTest.certificate_id || '-').replace(/</g, '&lt;')}</span>
+            <span>Key ${(receiptToTest.public_key_fingerprint || '-').replace(/</g, '&lt;')}</span>
+          </div>
+        `;
+      } catch (err) {
+        box.className = 'verify-result is-mismatch';
+        box.innerHTML = '<div class="verify-result-title">Server verifikasi belum aktif</div><div>Restart <b>backend/main.py</b> terlebih dahulu agar endpoint <code>/api/v1/verify-receipt</code> aktif.</div>';
+      }
+    }
+
+    async function renderAuditData(raw) {
       auditPayload = raw;
       const bundle = raw.data || raw.bundle || raw;
       const resp = raw.response || raw;
@@ -1182,16 +1604,15 @@
       const elapsedSec = resp.elapsed_seconds != null
         ? Number(resp.elapsed_seconds).toFixed(2).replace('.', ',') + ' dtk'
         : (bundle.processing_time_ms != null ? (bundle.processing_time_ms / 1000).toFixed(2).replace('.', ',') + ' dtk' : 'Lokal');
-      activeSha256 = raw.document_sha256 || bundle.document_sha256 || resp.document_sha256 || '00000000000000000000000000000000';
+      activeSha256 = raw.document_sha256 || bundle.document_sha256 || resp.document_sha256 || '';
 
       document.getElementById('topDocName').textContent = filename;
       document.getElementById('certFilename').textContent = pageCount ? `${filename} (${pageCount} hal.)` : filename;
       document.getElementById('certElapsed').textContent = `${elapsedSec} (Lokal)`;
       document.getElementById('certDate').textContent = new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
-      document.getElementById('certSha256').textContent = activeSha256;
-      renderStampMatrix(activeSha256);
+      document.getElementById('certSha256').textContent = activeSha256 || '-';
+      document.getElementById('psVerifyCmd').textContent = `Get-FileHash "${filename}" -Algorithm SHA256`;
 
-      // Compute summary KPIs from real summary_counts (with fallback to findings array)
       let fatalCount = 0, warnCount = 0, passCount = 0;
       findings.forEach(f => {
         const s = normalizeSeverity(f);
@@ -1209,22 +1630,21 @@
       document.getElementById('kpiReview').textContent = totalReview;
       document.getElementById('kpiConsistent').textContent = totalConsistent;
 
-      // Populate Top Findings Table (Fatal -> Peringatan -> Sesuai, up to 10 rows)
       const tbody = document.getElementById('certFindingsBody');
       tbody.innerHTML = '';
       const order = { fatal: 0, warn: 1, pass: 2 };
       const sorted = [...findings].sort((a, b) => order[normalizeSeverity(a)] - order[normalizeSeverity(b)]);
-      const topRows = sorted.slice(0, 10);
+      const topRows = sorted.slice(0, 8);
 
       if (topRows.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:var(--ink-muted);padding:14px;">Belum ada temuan audit. Jalankan audit PDF di Studio terlebih dahulu.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:var(--ink-muted);padding:14px;">Belum ada temuan audit.</td></tr>';
       } else {
         topRows.forEach(f => {
           const sev = normalizeSeverity(f);
           const page = getFindingPage(f);
           const tbl = getFindingTableShort(f);
           const desc = getFindingDesc(f);
-          const shortDesc = desc.length > 82 ? desc.slice(0, 79) + '...' : desc;
+          const shortDesc = desc.length > 84 ? desc.slice(0, 81) + '…' : desc;
           const badgeText = sev === 'fatal' ? 'Fatal' : (sev === 'warn' ? 'Peringatan' : 'Sesuai');
           const tr = document.createElement('tr');
           tr.innerHTML = `
@@ -1237,32 +1657,21 @@
         });
       }
 
-      // Update Solver Coverage with real counts
-      const opCounts = {};
+      const counts = { sync: 0, round: 0, stat: 0, polar: 0, grim: 0 };
       findings.forEach(f => {
-        const op = String((f.math_and_logic_trace && f.math_and_logic_trace.operation) || f.verdict || 'SYNC').toUpperCase();
-        if (op.includes('GRIM')) opCounts.grim = (opCounts.grim || 0) + 1;
-        else if (op.includes('STATCHECK')) opCounts.stat = (opCounts.stat || 0) + 1;
-        else if (op.includes('POLAR')) opCounts.polar = (opCounts.polar || 0) + 1;
-        else if (op.includes('ROUND')) opCounts.round = (opCounts.round || 0) + 1;
-        else opCounts.sync = (opCounts.sync || 0) + 1;
+        const sig = `${f.verdict || ''} ${(f.math_and_logic_trace && f.math_and_logic_trace.operation) || ''} ${f.human_explanation || ''}`.toUpperCase();
+        if (sig.includes('GRIM') || sig.includes('DEBIT')) counts.grim++;
+        else if (sig.includes('STATCHECK') || sig.includes('KURTOSIS') || sig.includes('SKEWNESS') || sig.includes('Z_')) counts.stat++;
+        else if (sig.includes('POLAR')) counts.polar++;
+        else if (sig.includes('ROUND') || sig.includes('PEMOTONGAN') || sig.includes('TRUNC')) counts.round++;
+        else counts.sync++;
       });
-      const solverGrid = document.getElementById('certSolverGrid');
-      if (solverGrid) {
-        solverGrid.innerHTML = `
-          <div class="solver-item"><span class="solver-check">✓</span><span>Table-Prose Sync · ${opCounts.sync || findings.length} klaim</span></div>
-          <div class="solver-item"><span class="solver-check">✓</span><span>Rounding Bound · ${opCounts.round || 0} klaim</span></div>
-          <div class="solver-item"><span class="solver-check">✓</span><span>Statcheck CDF (SciPy) · ${opCounts.stat || 0} klaim</span></div>
-          <div class="solver-item"><span class="solver-check">✓</span><span>Polarity Guard · ${opCounts.polar || 0} klaim</span></div>
-          <div class="solver-item"><span class="solver-check">✓</span><span>Guarded GRIM / DEBIT · ${opCounts.grim || 0} klaim</span></div>
-          <div class="solver-item"><span class="solver-check">✓</span><span>SHA-256 Local Receipt · Aktif</span></div>
-        `;
-      }
+      document.getElementById('certSolverLine').textContent =
+        `Table-Prose Sync (${counts.sync}) · Rounding Bound (${counts.round}) · Statcheck/Formula (${counts.stat}) · Polarity Guard (${counts.polar}) · Guarded GRIM (${counts.grim})`;
 
-      // Populate Recalc Trace from real math_and_logic_trace
       const recalcLines = sorted
         .filter(f => f.math_and_logic_trace && (f.math_and_logic_trace.operation || f.math_and_logic_trace.formula))
-        .slice(0, 6)
+        .slice(0, 5)
         .map(f => {
           const t = f.math_and_logic_trace;
           return `${f.finding_id || 'REF'}: ${t.metric_name || ''} [${t.operation || ''}] -> klaim ${f.claim_value_display || '?'} vs tabel ${f.table_value_display || '?'}`;
@@ -1270,22 +1679,27 @@
       document.getElementById('certRecalcText').textContent = recalcLines.length
         ? recalcLines.join('\n')
         : 'Seluruh pemeriksaan menggunakan toleransi pembulatan eksak (Round-Half-Up) & solver deterministik SciPy.';
+
+      await fetchSignedReceipt();
+      refreshFormatPreview();
     }
 
     async function executeDownload() {
+      const btn = document.getElementById('download-btn');
+      const btnLabel = document.getElementById('downloadBtnLabel');
       const zeroPii = document.getElementById('chkZeroPii').checked;
       const includeSolvers = document.getElementById('chkPatternSummary').checked;
       const includeRecalc = document.getElementById('chkRecalcDetails').checked;
       const baseName = (document.getElementById('topDocName').textContent || 'kriteron_audit').replace(/\.pdf$/i, '');
 
       if (currentFormat === 'pdf') {
-        const btnLabel = document.getElementById('downloadBtnLabel');
         const origText = btnLabel.textContent;
-        btnLabel.textContent = 'Menyiapkan berkas PDF...';
+        btn.disabled = true;
+        btnLabel.textContent = 'Menyiapkan PDF ter-sign...';
         try {
           const url = `/api/v1/export-pdf?zero_pii=${zeroPii}&include_solvers=${includeSolvers}&include_recalc=${includeRecalc}`;
           const res = await fetch(url);
-          if (!res.ok) throw new Error('Endpoint PDF belum tersedia');
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
           const blob = await res.blob();
           const objUrl = URL.createObjectURL(blob);
           const a = document.createElement('a');
@@ -1296,45 +1710,28 @@
           document.body.removeChild(a);
           URL.revokeObjectURL(objUrl);
         } catch (err) {
-          // Fallback to native A4 print dialog if server hasn't been restarted yet
           window.print();
         } finally {
+          btn.disabled = false;
           btnLabel.textContent = origText;
         }
         return;
       }
 
       if (currentFormat === 'json') {
-        const exportObj = {
-          engine: 'Kriteron Engine v3.5 (Offline)',
-          exported_at: new Date().toISOString(),
-          zero_pii_redacted: zeroPii,
-          document_sha256: activeSha256,
-          data: auditPayload || {}
-        };
+        if (!signedReceipt) await fetchSignedReceipt();
+        const obj = signedReceipt || { error: 'Receipt belum tersedia' };
         triggerFileDownload(
-          JSON.stringify(exportObj, null, 2),
-          `${baseName}_kriteron_receipt.json`,
+          JSON.stringify(obj, null, 2),
+          `${baseName}_kriteron_signed_receipt.json`,
           'application/json;charset=utf-8'
         );
       } else if (currentFormat === 'csv') {
-        const bundle = (auditPayload && (auditPayload.data || auditPayload.bundle || auditPayload)) || {};
-        const findings = Array.isArray(bundle.findings) ? bundle.findings : [];
-        const headers = ['ID', 'Halaman', 'Tabel', 'Baris', 'Kolom', 'Klaim_Naskah', 'Nilai_Tabel', 'Status', 'Verdict', 'Penjelasan'];
-        const rows = findings.map((f, idx) => [
-          f.finding_id || f.id || `F-${idx + 1}`,
-          getFindingPage(f),
-          getFindingTableShort(f),
-          f.row_category || '',
-          f.stat_column || '',
-          f.claim_value_display || '',
-          f.table_value_display || '',
-          normalizeSeverity(f).toUpperCase(),
-          f.verdict || '',
-          getFindingDesc(f).replace(/\r?\n/g, ' ')
-        ].map(v => `"${String(v).replace(/"/g, '""')}"`).join(','));
-        const csvContent = '\uFEFF' + headers.join(',') + '\n' + rows.join('\n');
-        triggerFileDownload(csvContent, `${baseName}_kriteron_temuan.csv`, 'text/csv;charset=utf-8');
+        triggerFileDownload(
+          '\uFEFF' + buildExportCsvString(),
+          `${baseName}_kriteron_temuan.csv`,
+          'text/csv;charset=utf-8'
+        );
       }
     }
 
@@ -1351,23 +1748,20 @@
     }
 
     async function initExportPage() {
-      syncPreviewOptions();
       try {
         const res = await fetch('/api/v1/latest-audit', { cache: 'no-store' });
         if (res.ok) {
           const data = await res.json();
           if (data && data.status !== 'empty' && (data.data || data.bundle)) {
-            renderAuditData(data);
+            await renderAuditData(data);
             return;
           }
         }
-      } catch (err) {
-        // Handled below
-      }
+      } catch (err) {}
       document.getElementById('topDocName').textContent = 'Belum ada audit aktif';
       document.getElementById('certFilename').textContent = 'Belum ada dokumen yang diaudit';
       document.getElementById('certFindingsBody').innerHTML =
-        '<tr><td colspan="4" style="text-align:center;color:var(--ink-muted);padding:16px;">Belum ada hasil audit di server lokal. Unggah & audit PDF di Studio terlebih dahulu.</td></tr>';
+        '<tr><td colspan="4" style="text-align:center;color:var(--ink-muted);padding:16px;">Belum ada hasil audit di server lokal. Unggah &amp; audit PDF di Studio terlebih dahulu.</td></tr>';
     }
 
     initExportPage();

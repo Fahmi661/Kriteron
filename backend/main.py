@@ -686,6 +686,249 @@ class ExportPdfRequest(BaseModel):
     include_recalc: bool = False
 
 
+class VerifyReceiptRequest(BaseModel):
+    receipt: Dict[str, Any]
+    pdf_sha256: Optional[str] = None
+
+
+# =====================================================================
+# KRITERON CRYPTOGRAPHIC SIGNING ENGINE (Ed25519 + SHA-256, 100% Offline)
+# =====================================================================
+KEYS_DIR = os.path.join(BASE_DIR, "data", "keys")
+_ED25519_PRIV_PATH = os.path.join(KEYS_DIR, "kriteron_ed25519.pem")
+_ED25519_PUB_PATH = os.path.join(KEYS_DIR, "kriteron_ed25519.pub")
+_key_lock = threading.Lock()
+_cached_signing_ctx: Optional[Dict[str, Any]] = None
+
+
+def _get_or_create_signing_key() -> Dict[str, Any]:
+    """Load or generate a persistent local Ed25519 institutional keypair (falls back to HMAC-SHA256 only if cryptography is unavailable)."""
+    global _cached_signing_ctx
+    with _key_lock:
+        if _cached_signing_ctx is not None:
+            return _cached_signing_ctx
+        os.makedirs(KEYS_DIR, exist_ok=True)
+        try:
+            from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+            from cryptography.hazmat.primitives import serialization
+
+            if os.path.exists(_ED25519_PRIV_PATH):
+                with open(_ED25519_PRIV_PATH, "rb") as f:
+                    priv = serialization.load_pem_private_key(f.read(), password=None)
+            else:
+                priv = Ed25519PrivateKey.generate()
+                priv_pem = priv.private_bytes(
+                    encoding=serialization.Encoding.PEM,
+                    format=serialization.PrivateFormat.PKCS8,
+                    encryption_algorithm=serialization.NoEncryption(),
+                )
+                with open(_ED25519_PRIV_PATH, "wb") as f:
+                    f.write(priv_pem)
+                pub_pem = priv.public_key().public_bytes(
+                    encoding=serialization.Encoding.PEM,
+                    format=serialization.PublicFormat.SubjectPublicKeyInfo,
+                )
+                with open(_ED25519_PUB_PATH, "wb") as f:
+                    f.write(pub_pem)
+
+            pub = priv.public_key()
+            pub_raw = pub.public_bytes(
+                encoding=serialization.Encoding.Raw,
+                format=serialization.PublicFormat.Raw,
+            )
+            pub_hex = pub_raw.hex()
+            pub_fp = hashlib.sha256(pub_raw).hexdigest()[:16].upper()
+            _cached_signing_ctx = {
+                "algorithm": "Ed25519 + SHA-256",
+                "priv": priv,
+                "pub": pub,
+                "pub_hex": pub_hex,
+                "pub_fp": pub_fp,
+            }
+            return _cached_signing_ctx
+        except Exception:
+            import hmac
+            secret_path = os.path.join(KEYS_DIR, "kriteron_hmac.key")
+            if os.path.exists(secret_path):
+                with open(secret_path, "rb") as f:
+                    secret = f.read()
+            else:
+                secret = os.urandom(32)
+                with open(secret_path, "wb") as f:
+                    f.write(secret)
+            pub_fp = hashlib.sha256(secret).hexdigest()[:16].upper()
+            _cached_signing_ctx = {
+                "algorithm": "HMAC-SHA256 (Fallback)",
+                "secret": secret,
+                "pub_hex": hashlib.sha256(secret).hexdigest(),
+                "pub_fp": pub_fp,
+            }
+            return _cached_signing_ctx
+
+
+def _canonical_json_bytes(obj: Dict[str, Any]) -> bytes:
+    return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+
+
+def _classify_finding_status(f: Dict[str, Any]) -> str:
+    verdict = str(f.get("verdict") or "").upper()
+    sev = str(f.get("severity") or "").upper()
+    if verdict.startswith("PASS") or sev == "LOW":
+        return "SESUAI"
+    if "WARN" in verdict or "ROUND" in verdict or sev == "MEDIUM":
+        return "PERINGATAN"
+    return "FATAL"
+
+
+def _build_signed_receipt(audit_payload: Dict[str, Any], zero_pii: bool = True) -> Dict[str, Any]:
+    """Create a canonical, Ed25519-signed tamper-evident audit receipt."""
+    bundle = audit_payload.get("data") or audit_payload.get("bundle") or {}
+    findings = bundle.get("findings") or []
+    summary = bundle.get("summary_counts") or {}
+    filename = audit_payload.get("filename") or bundle.get("document_id") or "dokumen_audit.pdf"
+    doc_sha256 = (
+        audit_payload.get("document_sha256")
+        or bundle.get("document_sha256")
+        or hashlib.sha256(str(filename).encode("utf-8")).hexdigest()
+    )
+
+    fatal_n = sum(1 for f in findings if _classify_finding_status(f) == "FATAL")
+    warn_n = sum(1 for f in findings if _classify_finding_status(f) == "PERINGATAN")
+    pass_n = sum(1 for f in findings if _classify_finding_status(f) == "SESUAI")
+    total_claims = int(summary.get("total_claims_checked") or len(findings))
+    total_review = (
+        int(summary["contradiction_or_flip_count"]) + int(summary.get("warn_rounding_count", 0))
+        if summary.get("contradiction_or_flip_count") is not None
+        else (fatal_n + warn_n)
+    )
+    total_pass = int(summary["pass_count"]) if summary.get("pass_count") is not None else pass_n
+
+    # Bind exact findings verdicts into a deterministic digest so editing even 1 finding invalidates the signature
+    findings_fingerprint_items = [
+        {
+            "id": f.get("finding_id", ""),
+            "verdict": f.get("verdict", ""),
+            "claim": f.get("claim_value_display", ""),
+            "table": f.get("table_value_display", ""),
+        }
+        for f in findings
+    ]
+    findings_digest = hashlib.sha256(_canonical_json_bytes({"items": findings_fingerprint_items})).hexdigest()
+
+    cert_id = f"KRT-{time.strftime('%Y')}-{doc_sha256[:8].upper()}"
+    signed_payload = {
+        "certificate_id": cert_id,
+        "engine_version": audit_payload.get("engine_version", "v3.5-grounded"),
+        "issued_at": time.strftime("%Y-%m-%dT%H:%M:%S+07:00"),
+        "document_name": "[DISAMARKAN · ZERO-PII]" if zero_pii else filename,
+        "document_sha256": doc_sha256,
+        "zero_pii": bool(zero_pii),
+        "total_claims_checked": total_claims,
+        "review_count": total_review,
+        "fatal_count": fatal_n,
+        "warning_count": warn_n,
+        "consistent_count": total_pass,
+        "findings_digest": findings_digest,
+    }
+
+    ctx = _get_or_create_signing_key()
+    msg_bytes = _canonical_json_bytes(signed_payload)
+    if "priv" in ctx:
+        sig_hex = ctx["priv"].sign(msg_bytes).hex()
+    else:
+        import hmac
+        sig_hex = hmac.new(ctx["secret"], msg_bytes, hashlib.sha256).hexdigest()
+
+    return {
+        "schema": "kriteron.signed-receipt.v1",
+        "algorithm": ctx["algorithm"],
+        "certificate_id": cert_id,
+        "public_key_hex": ctx["pub_hex"],
+        "public_key_fingerprint": ctx["pub_fp"],
+        "payload": signed_payload,
+        "signature_hex": sig_hex,
+    }
+
+
+def _verify_signed_receipt(receipt: Dict[str, Any], pdf_sha256: Optional[str] = None) -> Dict[str, Any]:
+    """Cryptographically verify an Ed25519-signed receipt and optional PDF SHA-256 match."""
+    payload = receipt.get("payload")
+    sig_hex = str(receipt.get("signature_hex") or "").strip()
+    if not isinstance(payload, dict) or not sig_hex:
+        return {
+            "valid": False,
+            "signature_valid": False,
+            "document_match": None,
+            "status_code": "FORMAT_TIDAK_VALID",
+            "message": "Struktur berkas receipt tidak lengkap (payload atau tanda tangan kosong).",
+        }
+
+    ctx = _get_or_create_signing_key()
+    msg_bytes = _canonical_json_bytes(payload)
+    sig_valid = False
+    try:
+        if "pub" in ctx:
+            ctx["pub"].verify(bytes.fromhex(sig_hex), msg_bytes)
+            sig_valid = True
+        else:
+            import hmac
+            expected = hmac.new(ctx["secret"], msg_bytes, hashlib.sha256).hexdigest()
+            sig_valid = hmac.compare_digest(expected, sig_hex)
+    except Exception:
+        sig_valid = False
+
+    doc_match = None
+    if pdf_sha256:
+        expected_doc_hash = str(payload.get("document_sha256") or "").lower().strip()
+        doc_match = bool(expected_doc_hash) and (pdf_sha256.lower().strip() == expected_doc_hash)
+
+    if not sig_valid:
+        return {
+            "valid": False,
+            "signature_valid": False,
+            "document_match": doc_match,
+            "status_code": "TANDA_TANGAN_TIDAK_VALID",
+            "message": "DITOLAK: Tanda tangan kriptografis Ed25519 tidak cocok. Isi sertifikat telah dimodifikasi atau bukan diterbitkan oleh mesin Kriteron ini.",
+        }
+    if doc_match is False:
+        return {
+            "valid": False,
+            "signature_valid": True,
+            "document_match": False,
+            "status_code": "DOKUMEN_PDF_BERBEDA",
+            "message": "Tanda tangan receipt valid, tetapi berkas PDF yang diunggah berbeda atau telah diubah sejak audit dilakukan.",
+        }
+    return {
+        "valid": True,
+        "signature_valid": True,
+        "document_match": doc_match,
+        "status_code": "OTENTIK",
+        "certificate_id": payload.get("certificate_id", ""),
+        "public_key_fingerprint": ctx["pub_fp"],
+        "message": (
+            "OTENTIK: Tanda tangan Ed25519 valid dan berkas PDF cocok 100% bit-per-bit."
+            if doc_match is True
+            else "OTENTIK: Tanda tangan kriptografis Ed25519 valid dan isi laporan belum pernah dimodifikasi."
+        ),
+    }
+
+
+@app.get("/api/v1/signed-receipt")
+@app.get("/api/signed-receipt")
+def get_signed_receipt(zero_pii: bool = True):
+    latest = get_latest_audit()
+    if not latest or latest.get("status") == "empty":
+        raise HTTPException(status_code=404, detail="Belum ada hasil audit untuk ditandatangani.")
+    return {"status": "success", "receipt": _build_signed_receipt(latest, zero_pii=zero_pii)}
+
+
+@app.post("/api/v1/verify-receipt")
+@app.post("/api/verify-receipt")
+def verify_receipt_endpoint(req: VerifyReceiptRequest):
+    result = _verify_signed_receipt(req.receipt, pdf_sha256=req.pdf_sha256)
+    return {"status": "success", "verification": result}
+
+
 def _pdf_escape(text: str) -> str:
     """Escape text for PDF Type1 Helvetica/Courier strings (Latin-1 safe)."""
     s = str(text or "")
@@ -711,16 +954,6 @@ def _wrap_text(text: str, max_chars: int) -> List[str]:
     return lines
 
 
-def _classify_finding_status(f: Dict[str, Any]) -> str:
-    verdict = str(f.get("verdict") or "").upper()
-    sev = str(f.get("severity") or "").upper()
-    if verdict.startswith("PASS") or sev == "LOW":
-        return "SESUAI"
-    if "WARN" in verdict or "ROUND" in verdict or sev == "MEDIUM":
-        return "PERINGATAN"
-    return "FATAL"
-
-
 def _build_kriteron_certificate_pdf(
     audit_payload: Dict[str, Any],
     zero_pii: bool = True,
@@ -728,18 +961,21 @@ def _build_kriteron_certificate_pdf(
     include_recalc: bool = False,
 ) -> bytes:
     """
-    Generate a real, standalone, printable A4 PDF certificate (100% offline, Zero-AGPL).
-    Uses pure-Python PDF 1.4 vector commands so zero extra packages are required.
+    Generate a real, standalone, printable A4 PDF certificate (100% offline, Zero-AGPL)
+    embedded with an Ed25519 digital signature and SHA-256 document fingerprint.
     """
     bundle = audit_payload.get("data") or audit_payload.get("bundle") or {}
     findings = bundle.get("findings") or []
     summary = bundle.get("summary_counts") or {}
     filename = audit_payload.get("filename") or bundle.get("document_id") or "dokumen_audit.pdf"
-    sha256_hash = (
-        audit_payload.get("document_sha256")
-        or bundle.get("document_sha256")
-        or hashlib.sha256(str(filename).encode("utf-8")).hexdigest()
-    )
+    signed = _build_signed_receipt(audit_payload, zero_pii=zero_pii)
+    sp = signed["payload"]
+    sha256_hash = sp["document_sha256"]
+    cert_id = signed["certificate_id"]
+    sig_hex = signed["signature_hex"]
+    pub_fp = signed["public_key_fingerprint"]
+    algo_name = signed["algorithm"]
+
     elapsed_sec = audit_payload.get("elapsed_seconds")
     if elapsed_sec is None and bundle.get("processing_time_ms") is not None:
         elapsed_sec = float(bundle["processing_time_ms"]) / 1000.0
@@ -748,25 +984,17 @@ def _build_kriteron_certificate_pdf(
     page_images = bundle.get("page_images") or []
     page_count = len(page_images) if isinstance(page_images, list) and page_images else len(bundle.get("page_dimensions") or {})
 
-    fatal_n = sum(1 for f in findings if _classify_finding_status(f) == "FATAL")
-    warn_n = sum(1 for f in findings if _classify_finding_status(f) == "PERINGATAN")
-    pass_n = sum(1 for f in findings if _classify_finding_status(f) == "SESUAI")
-    total_claims = summary.get("total_claims_checked") or len(findings)
-    total_review = summary.get("contradiction_or_flip_count")
-    if total_review is None:
-        total_review = fatal_n + warn_n
-    else:
-        total_review = int(total_review) + int(summary.get("warn_rounding_count", 0))
-    total_pass = summary.get("pass_count") if summary.get("pass_count") is not None else pass_n
+    total_claims = sp["total_claims_checked"]
+    total_review = sp["review_count"]
+    fatal_n = sp["fatal_count"]
+    total_pass = sp["consistent_count"]
 
     date_str = time.strftime("%d %b %Y, %H:%M WIB")
     author_str = "[Disamarkan - Zero-PII]" if zero_pii else "Sesuai metadata naskah"
 
-    # Sort findings: FATAL -> PERINGATAN -> SESUAI
     order_map = {"FATAL": 0, "PERINGATAN": 1, "SESUAI": 2}
     sorted_findings = sorted(findings, key=lambda x: order_map.get(_classify_finding_status(x), 3))
 
-    # Build multi-page A4 PDF streams (595 x 842 pt)
     pages_cmds: List[List[str]] = []
     cmds: List[str] = []
     y = 795.0
@@ -777,34 +1005,32 @@ def _build_kriteron_certificate_pdf(
             pages_cmds.append(cmds)
         cmds = []
         y = 795.0
-        # Top hairline + Kriteron header
         cmds.append("0.07 0.07 0.07 rg")
         cmds.append(f"BT /F2 15 Tf 48 {y:.1f} Td ({_pdf_escape('KRITERON')}) Tj ET")
         cmds.append("0.35 0.35 0.35 rg")
-        hdr_right = "Lanjutan Lampiran Temuan Audit" if cont else "Sertifikat Bukti Audit Konsistensi Numerik"
-        cmds.append(f"BT /F3 9 Tf 315 {y+2:.1f} Td ({_pdf_escape(hdr_right)}) Tj ET")
-        y -= 12
-        cmds.append("0.1 0.1 0.1 RG 0.8 w 48 " + f"{y:.1f} m 547 {y:.1f} l S")
+        hdr_right = f"No. {cert_id} | Lanjutan Lampiran" if cont else f"Sertifikat Audit | No. {cert_id}"
+        cmds.append(f"BT /F3 8.5 Tf 310 {y+2:.1f} Td ({_pdf_escape(hdr_right)}) Tj ET")
+        y -= 10
+        cmds.append("0.1 0.1 0.1 RG 1.0 w 48 " + f"{y:.1f} m 547 {y:.1f} l S")
+        cmds.append("0.75 0.75 0.73 RG 0.4 w 48 " + f"{y-2.5:.1f} m 547 {y-2.5:.1f} l S")
         y -= 18
 
     new_page(cont=False)
 
-    # Document metadata block
     meta_lines = [
         (f"Berkas      : {filename}" + (f" ({page_count} hal.)" if page_count else ""), f"Waktu Audit : {elapsed_str}"),
         (f"Penulis     : {author_str}", f"Tanggal     : {date_str}"),
-        (f"Mode Mesin  : Kriteron Engine v3.5 (100% Offline, 0 byte keluar)", f"Privasi     : {'Aktif (Zero-PII)' if zero_pii else 'Standar'}"),
+        (f"Kriptografi : {algo_name} (Key ID: {pub_fp})", f"Mode        : 100% Offline (0 byte keluar)"),
     ]
     cmds.append("0.1 0.1 0.1 rg")
     for left_t, right_t in meta_lines:
         cmds.append(f"BT /F3 8.5 Tf 48 {y:.1f} Td ({_pdf_escape(left_t[:54])}) Tj ET")
-        cmds.append(f"BT /F3 8.5 Tf 340 {y:.1f} Td ({_pdf_escape(right_t[:36])}) Tj ET")
+        cmds.append(f"BT /F3 8.5 Tf 340 {y:.1f} Td ({_pdf_escape(right_t[:38])}) Tj ET")
         y -= 14
 
     y -= 6
-    # 3 KPI Boxes
     box_y = y - 46
-    cmds.append("0.96 0.96 0.95 rg 48 " + f"{box_y:.1f} 499 46 re f")
+    cmds.append("0.97 0.97 0.96 rg 48 " + f"{box_y:.1f} 499 46 re f")
     cmds.append("0.82 0.82 0.80 RG 0.6 w 48 " + f"{box_y:.1f} 499 46 re S")
     cmds.append(f"214 {box_y:.1f} m 214 {box_y+46:.1f} l S 380 {box_y:.1f} m 380 {box_y+46:.1f} l S")
 
@@ -818,13 +1044,12 @@ def _build_kriteron_certificate_pdf(
         cmds.append(f"0.35 0.35 0.35 rg BT /F1 8.5 Tf {bx + 16:.1f} {box_y + 8:.1f} Td ({_pdf_escape(lbl_s)}) Tj ET")
     y = box_y - 22
 
-    # Findings Table Header
     cmds.append("0.07 0.07 0.07 rg BT /F2 10.5 Tf 48 " + f"{y:.1f} Td ({_pdf_escape('Ringkasan Temuan Audit')}) Tj ET")
     y -= 16
 
     def draw_table_header():
         nonlocal y
-        cmds.append("0.94 0.94 0.93 rg 48 " + f"{y-4:.1f} 499 17 re f")
+        cmds.append("0.95 0.95 0.94 rg 48 " + f"{y-4:.1f} 499 17 re f")
         cmds.append("0.80 0.80 0.78 RG 0.5 w 48 " + f"{y-4:.1f} 499 17 re S")
         cmds.append("0.25 0.25 0.25 rg")
         cmds.append(f"BT /F2 8 Tf 54 {y+1:.1f} Td (Hal) Tj ET")
@@ -848,8 +1073,9 @@ def _build_kriteron_certificate_pdf(
                 or "-"
             )
             tbl_raw = str(f.get("table_ref") or (f.get("table_evidence") or {}).get("table_id") or "-")
-            m_tbl = re.search(r"Tabel\s*[\w\.]+", tbl_raw, re.I)
-            tbl_short = m_tbl.group(0) if m_tbl else tbl_raw[:14]
+            tbl_clean = re.sub(r"\b(Tabel[\s_]+)+", "Tabel ", tbl_raw, flags=re.I).strip()
+            m_tbl = re.search(r"Tabel\s+([0-9]+(?:[.\-][0-9A-Za-z]+)*|[IVX]+(?:\.[0-9]+)*)", tbl_clean, re.I)
+            tbl_short = f"Tabel {m_tbl.group(1)}" if m_tbl else tbl_clean[:14]
 
             desc = str(f.get("human_explanation") or f.get("verdict") or "Temuan numerik")
             if include_recalc:
@@ -860,7 +1086,7 @@ def _build_kriteron_certificate_pdf(
             wrapped = _wrap_text(desc, 62)[:2]
             row_h = max(18, len(wrapped) * 11 + 7)
 
-            if y - row_h < 120:
+            if y - row_h < 155:
                 new_page(cont=True)
                 draw_table_header()
 
@@ -876,29 +1102,25 @@ def _build_kriteron_certificate_pdf(
             cmds.append(f"{st_col} rg BT /F2 8 Tf 488 {y:.1f} Td ({_pdf_escape(status)}) Tj ET")
             y -= row_h
 
-    # Ensure space for footer block
-    if y < 145:
+    if y < 165:
         new_page(cont=True)
 
-    y -= 8
+    y -= 10
     if include_solvers:
-        cmds.append("0.07 0.07 0.07 rg BT /F2 9.5 Tf 48 " + f"{y:.1f} Td (Cakupan Solver Deterministik) Tj ET")
-        y -= 13
-        solvers_txt = "OK Table-Prose Sync  |  OK Rounding Bound  |  OK Statcheck CDF (SciPy)  |  OK Polarity Guard  |  OK Guarded GRIM"
-        cmds.append("0.30 0.30 0.30 rg BT /F3 7.8 Tf 48 " + f"{y:.1f} Td ({_pdf_escape(solvers_txt)}) Tj ET")
-        y -= 18
+        cmds.append("0.35 0.35 0.35 rg BT /F3 7.8 Tf 48 " + f"{y:.1f} Td ({_pdf_escape('Solver Aktif: Table-Prose Sync | Rounding Bound | Statcheck SciPy | Polarity Guard | Guarded GRIM')}) Tj ET")
+        y -= 16
 
-    # Methodology & SHA-256 Receipt Box
-    cmds.append("0.96 0.96 0.95 rg 48 " + f"{y-54:.1f} 499 54 re f")
-    cmds.append("0.80 0.80 0.78 RG 0.6 w 48 " + f"{y-54:.1f} 499 54 re S")
-    cmds.append("0.35 0.35 0.35 rg BT /F2 8 Tf 58 " + f"{y-14:.1f} Td (SIDIK JARI KRIPTOGRAFIS SHA-256) Tj ET")
-    cmds.append("0.07 0.07 0.07 rg BT /F3 8.5 Tf 58 " + f"{y-27:.1f} Td ({_pdf_escape(sha256_hash)}) Tj ET")
-    note_line = "Diverifikasi secara deterministik 100% lokal (CPU-only) oleh Kriteron tanpa transmisi data ke server luar."
-    cmds.append("0.35 0.35 0.35 rg BT /F1 8 Tf 58 " + f"{y-42:.1f} Td ({_pdf_escape(note_line)}) Tj ET")
+    # Cryptographic Ed25519 + SHA-256 Attestation Block
+    cmds.append("0.97 0.97 0.96 rg 48 " + f"{y-84:.1f} 499 84 re f")
+    cmds.append("0.15 0.15 0.15 RG 0.7 w 48 " + f"{y-84:.1f} 499 84 re S")
+    cmds.append("0.07 0.07 0.07 rg BT /F2 8.5 Tf 58 " + f"{y-14:.1f} Td ({_pdf_escape(f'ATESTASI KRIPTOGRAFIS ANTI-PEMALSUAN ({algo_name})')}) Tj ET")
+    cmds.append("0.20 0.20 0.20 rg BT /F3 7.8 Tf 58 " + f"{y-28:.1f} Td ({_pdf_escape(f'SHA-256 Dokumen : {sha256_hash}')}) Tj ET")
+    cmds.append("0.20 0.20 0.20 rg BT /F3 7.8 Tf 58 " + f"{y-41:.1f} Td ({_pdf_escape(f'Ed25519 Sig (1) : {sig_hex[:64]}')}) Tj ET")
+    cmds.append("0.20 0.20 0.20 rg BT /F3 7.8 Tf 58 " + f"{y-53:.1f} Td ({_pdf_escape(f'Ed25519 Sig (2) : {sig_hex[64:128]}')}) Tj ET")
+    cmds.append("0.35 0.35 0.35 rg BT /F1 7.8 Tf 58 " + f"{y-70:.1f} Td ({_pdf_escape(f'Public Key ID: {pub_fp} | Verifikasi keaslian 100% offline melalui tab Verifikasi di Kriteron.')}) Tj ET")
 
     pages_cmds.append(cmds)
 
-    # Assemble valid PDF 1.4 binary
     objects: List[bytes] = []
 
     def add_obj(body: bytes) -> int:
@@ -909,11 +1131,11 @@ def _build_kriteron_certificate_pdf(
     f2_id = add_obj(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>")
     f3_id = add_obj(b"<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>")
 
-    pages_id_placeholder = add_obj(b"")  # will fill later
+    pages_id_placeholder = add_obj(b"")
     page_ids: List[int] = []
 
     for p_idx, p_cmds in enumerate(pages_cmds, 1):
-        p_cmds.append(f"0.45 0.45 0.45 rg BT /F3 7.5 Tf 48 28 Td (Kriteron Engine v3.5 | Halaman {p_idx} dari {len(pages_cmds)}) Tj ET")
+        p_cmds.append(f"0.45 0.45 0.45 rg BT /F3 7.5 Tf 48 28 Td (Kriteron Engine v3.5 | {cert_id} | Halaman {p_idx} dari {len(pages_cmds)}) Tj ET")
         stream_bytes = "\n".join(p_cmds).encode("latin-1", "replace")
         content_id = add_obj(f"<< /Length {len(stream_bytes)} >>\nstream\n".encode("ascii") + stream_bytes + b"\nendstream")
         page_dict = (
@@ -949,7 +1171,7 @@ def _build_kriteron_certificate_pdf(
 @app.get("/api/v1/export-pdf")
 @app.get("/api/export-pdf")
 def export_pdf_get(zero_pii: bool = True, include_solvers: bool = True, include_recalc: bool = False):
-    """Generate and stream a real downloadable A4 PDF Audit Certificate from the latest audit."""
+    """Generate and stream a real downloadable A4 PDF Audit Certificate with Ed25519 signature."""
     latest = get_latest_audit()
     if not latest or latest.get("status") == "empty":
         raise HTTPException(status_code=404, detail="Belum ada hasil audit untuk diekspor ke PDF.")
