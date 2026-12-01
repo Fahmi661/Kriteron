@@ -1,5 +1,5 @@
 /**
- * LOCUS: Cursor for Scientific Integrity
+ * Kriteron: Cursor for Scientific Integrity
  * Notion Style System: Warm Paper Notebook Under Afternoon Sun
  * Frontend Controller: Multi-Page Navigation, Precision X-Ray Bounding Boxes & Interactive Proofs
  * 100% Offline, Zero-PII, Zero-AGPL, Anti-Slop Clean
@@ -317,7 +317,7 @@ function renderStepsUI(currentActiveStep) {
                 <div class="timeline-text-wrap">
                   <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
                     <div class="timeline-title">${step.title}</div>
-                    ${step.subProgress ? `<span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; color: #2563eb; background: #eff6ff; padding: 1px 6px; border-radius: 4px;">${step.subProgress}</span>` : ''}
+                    ${step.subProgress ? `<span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; color: #111111; background: #F2F1EC; padding: 1px 6px; border-radius: 4px;">${step.subProgress}</span>` : ''}
                   </div>
                   <div class="timeline-desc" style="color: #475569; font-weight: 450;">${step.desc}</div>
                 </div>
@@ -881,7 +881,7 @@ function renderFindingsList(findings) {
                     `).join('')}
                 </div>
                 <div class="safe-revision-reveal" id="safe-rev-${f.finding_id}">
-                    <div class="rev-lbl">Draf Kalimat Revisi Rekomendasi LOCUS:</div>
+                    <div class="rev-lbl">Draf Kalimat Revisi Rekomendasi Kriteron:</div>
                     <div style="color: var(--color-ink-black); font-size: 12px; line-height: 1.55;">${pedagogical.safe_revised_sentence || ''}</div>
                 </div>
             </div>
@@ -1702,7 +1702,7 @@ function setupEventListeners() {
                     const url = URL.createObjectURL(blob);
                     const a = document.createElement("a");
                     a.href = url;
-                    a.download = `LOCUS_Receipt_${receipt.receipt_id}.json`;
+                    a.download = `Kriteron_Receipt_${receipt.receipt_id}.json`;
                     a.click();
                     URL.revokeObjectURL(url);
                 }

@@ -1,5 +1,5 @@
 """
-LOCUS Metric Polarity & Assumption Test Inversion Guard.
+Kriteron Metric Polarity & Assumption Test Inversion Guard.
 Layer 2 Core - Enforces Indonesian academic metric directionality
 and prevents common assumption test logic inversion traps.
 """
@@ -188,8 +188,9 @@ class PolarityGuard:
                     claimed_cand_label = c["label"]
                     break
 
+            cand_str = ", ".join(f"{c.get('val')} ({c.get('label')})" for c in candidates)
             formula = (
-                f"ArgBest({metric_name}, polarity=-1) = min({', '.join([f'{c.get('val')} ({c.get('label')})' for c in candidates])}) "
+                f"ArgBest({metric_name}, polarity=-1) = min({cand_str}) "
                 f"= {best_cand.get('val')} ({best_cand.get('label')})"
             )
 

@@ -1,5 +1,5 @@
 /**
- * LOCUS: Scientific Integrity Studio Engine (Real Data Driver)
+ * Kriteron: Scientific Integrity Studio Engine (Real Data Driver)
  * 100% Dynamic, Zero Dummy Testing Samples, Rule R-02 Compliant.
  */
 
@@ -703,10 +703,10 @@ function renderStudioFindings(findings) {
         banner.innerHTML = `
             <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
                 <div style="font-weight: 600; color: #1c1917; font-size: 12px; display: flex; align-items: center; gap: 6px;">
-                    <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #0075de;"></span>
+                    <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #111111;"></span>
                     <span>Pola Dominan: <strong>${dominant}</strong> (${totalAnom} anomali)</span>
                 </div>
-                <button type="button" class="btn-cert-export" onclick="exportSha256Certificate()" style="font-size: 11px; font-family: 'JetBrains Mono', monospace; padding: 2px 8px; border-radius: 4px; border: 1px solid #d6d3d1; background: #fff; cursor: pointer; color: #44403c;" title="Unduh Sertifikat Bukti Kriptografis SHA-256">
+                <button type="button" class="btn-cert-export" onclick="window.open('/app/export.html', '_blank', 'noopener')" style="font-size: 11px; font-family: 'JetBrains Mono', monospace; padding: 2px 8px; border-radius: 4px; border: 1px solid #d6d3d1; background: #fff; cursor: pointer; color: #44403c;" title="Unduh Sertifikat Bukti Kriptografis SHA-256">
                     Sertifikat SHA-256 ↗
                 </button>
             </div>
@@ -792,7 +792,7 @@ function buildB2BCardHtml(f, isSelected = false) {
     if (f.socratic_hints && f.socratic_hints.length > 0) {
         socraticHtml = `
             <details class="socratic-hint-box" style="margin: 8px 0; padding: 8px 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; font-size: 12px;">
-                <summary style="font-weight: 600; color: #0284c7; cursor: pointer; user-select: none;">💡 Socratic Hint (Panduan Telaah)</summary>
+                <summary style="font-weight: 600; color: #111111; cursor: pointer; user-select: none;">Panduan Telaah (Socratic Hint)</summary>
                 <ol style="margin: 6px 0 0 18px; padding: 0; color: #334155; line-height: 1.5;">
                     ${f.socratic_hints.map(h => `<li style="margin-bottom: 3px;">${h}</li>`).join("")}
                 </ol>
@@ -854,7 +854,7 @@ function buildB2BCardHtml(f, isSelected = false) {
                 </div>
                 <!-- 3 Clear Context Labels: Tabel Rujukan, Baris / Kategori, Kolom yang Diuji -->
                 <div class="card-context-tags" style="display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 6px 0;">
-                    <span class="context-pill" style="font-size: 11px; background: rgba(0, 117, 222, 0.08); color: #0075de; border-radius: 4px; padding: 1px 6px; font-weight: 500;">
+                    <span class="context-pill" style="font-size: 11px; background: #F2F1EC; color: #111111; border-radius: 4px; padding: 1px 6px; font-weight: 500;">
                         <strong>Tabel:</strong> ${tableRef}
                     </span>
                     <span class="context-pill" style="font-size: 11px; background: #f3f4f6; color: #374151; border-radius: 4px; padding: 1px 6px; font-weight: 500;">
@@ -1102,7 +1102,7 @@ function copyEvidenceSnippet(findingId) {
     if (!f) return;
 
     const diff = f.diff_details || {};
-    const text = `LOCUS Audit: [${f.finding_id}] ${diff.row_label || 'Klaim'} tertulis ${diff.claimed_val || '-'} di naskah vs ${diff.table_val || '-'} di tabel rujukan. Penjelasan: ${diff.plain_explanation || '-'}`;
+    const text = `Kriteron Audit: [${f.finding_id}] ${diff.row_label || 'Klaim'} tertulis ${diff.claimed_val || '-'} di naskah vs ${diff.table_val || '-'} di tabel rujukan. Penjelasan: ${diff.plain_explanation || '-'}`;
 
     navigator.clipboard.writeText(text).then(() => {
         const copySpan = document.getElementById(`copyText-${findingId}`);
@@ -1251,7 +1251,7 @@ function renderStepsUI(currentActiveStep) {
                 <div class="timeline-text-wrap">
                   <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
                     <div class="timeline-title">${step.title}</div>
-                    ${step.subProgress ? `<span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; color: #2563eb; background: #eff6ff; padding: 1px 6px; border-radius: 4px;">${step.subProgress}</span>` : ''}
+                    ${step.subProgress ? `<span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; color: #111111; background: #F2F1EC; padding: 1px 6px; border-radius: 4px;">${step.subProgress}</span>` : ''}
                   </div>
                   <div class="timeline-desc" style="color: #475569; font-weight: 450;">${step.desc}</div>
                 </div>
@@ -1481,7 +1481,7 @@ function exportSha256Certificate() {
     const ver = currentBundle?.engine_version || "v3.5-grounded";
     const findings = currentBundle?.findings || [];
     const cert = {
-        certificate_type: "LOCUS Scientific Integrity Proof Receipt",
+        certificate_type: "Kriteron Scientific Integrity Proof Receipt",
         engine_version: ver,
         timestamp: new Date().toISOString(),
         document_sha256: sha,
@@ -1495,7 +1495,7 @@ function exportSha256Certificate() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `locus_proof_certificate_${sha.substring(0, 10)}.json`;
+    a.download = `kriteron_proof_certificate_${sha.substring(0, 10)}.json`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -1523,7 +1523,7 @@ async function exportAuditReceipt() {
             const url = URL.createObjectURL(blob);
             const a = document.createElement("a");
             a.href = url;
-            a.download = `locus_receipt_${sha.substring(0, 10)}.json`;
+            a.download = `kriteron_receipt_${sha.substring(0, 10)}.json`;
             document.body.appendChild(a);
             a.click();
             document.body.removeChild(a);

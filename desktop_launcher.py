@@ -1,5 +1,5 @@
 """
-LOCUS (Cursor for Scientific Integrity)
+Kriteron (Cursor for Scientific Integrity)
 Desktop Application Launcher (PyInstaller & pywebview Wrapper)
 Mode: 100% Offline (127.0.0.1:8000)
 """
@@ -58,7 +58,7 @@ def wait_for_server(timeout_sec=15):
 
 def main():
     print("=" * 60)
-    print("  LOCUS v3.1: Cursor for Scientific Integrity")
+    print("  Kriteron v3.5: Cursor for Scientific Integrity")
     print(f"  Mode: 100% Offline | Alamat: {SERVER_URL}")
     print("=" * 60)
 
@@ -81,7 +81,7 @@ def main():
     if has_webview:
         print("Membuka jendela aplikasi desktop native (pywebview)...")
         window = webview.create_window(
-            title="LOCUS: Cursor for Scientific Integrity",
+            title="Kriteron: Cursor for Scientific Integrity",
             url=SERVER_URL,
             width=1366,
             height=860,
@@ -97,7 +97,7 @@ def main():
             while True:
                 time.sleep(1)
         except KeyboardInterrupt:
-            print("\nMenghentikan LOCUS. Sampai jumpa!")
+            print("\nMenghentikan Kriteron. Sampai jumpa!")
             sys.exit(0)
 
 

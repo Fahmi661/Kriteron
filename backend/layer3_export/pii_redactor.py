@@ -1,5 +1,5 @@
 """
-LOCUS Zero-PII Diagnostic Redactor & Numerical Consistency Receipt Generator.
+Kriteron Zero-PII Diagnostic Redactor & Numerical Consistency Receipt Generator.
 Layer 3 Export - Redacts sensitive personal data (NIK, NIM, phone, respondent names)
 and produces reproducible audit certificates.
 """
@@ -86,5 +86,5 @@ class PiiRedactor:
             "findings_count": len(bundle.get("findings", [])),
             "compliance_status": "VERIFIED_AUDIT",
             "findings": clean_bundle.get("findings", []),
-            "disclaimer": "Laporan ini dihasilkan secara otomatis oleh LOCUS Neuro-Symbolic Engine untuk integritas akademik ilmiah 100% luring (offline)."
+            "disclaimer": "Laporan ini dihasilkan secara otomatis oleh Kriteron Neuro-Symbolic Engine untuk integritas akademik ilmiah 100% luring (offline)."
         }
