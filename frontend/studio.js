@@ -30,6 +30,12 @@ const VERDICT_META = {
         category: "fatal",
         desc: "Nilai yang diklaim di narasi bertentangan langsung dengan angka di tabel bukti."
     },
+    "MANUAL_REVIEW_NEEDED": {
+        title: "Perlu Verifikasi Manual",
+        code: "VERIF-MANUAL",
+        category: "warning",
+        desc: "Struktur baris/sel tabel bertingkat memiliki tingkat keyakinan pemetaan rendah; periksa silang langsung dengan tabel sumber."
+    },
     "INLINE_FORMULA_NARRATIVE_CONTRADICTION": {
         title: "Inkonsistensi nilai rumus",
         code: "HITUNG-RUMUS",
@@ -791,8 +797,8 @@ function buildB2BCardHtml(f, isSelected = false) {
     let socraticHtml = "";
     if (f.socratic_hints && f.socratic_hints.length > 0) {
         socraticHtml = `
-            <details class="socratic-hint-box" style="margin: 8px 0; padding: 8px 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; font-size: 12px;">
-                <summary style="font-weight: 600; color: #111111; cursor: pointer; user-select: none;">Panduan Telaah (Socratic Hint)</summary>
+            <details open class="socratic-hint-box" style="margin: 8px 0; padding: 8px 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; font-size: 12px;">
+                <summary style="font-weight: 600; color: #111111; cursor: pointer; user-select: none;">Telaah Mandiri (Panduan Refleksi)</summary>
                 <ol style="margin: 6px 0 0 18px; padding: 0; color: #334155; line-height: 1.5;">
                     ${f.socratic_hints.map(h => `<li style="margin-bottom: 3px;">${h}</li>`).join("")}
                 </ol>
@@ -893,7 +899,7 @@ function buildB2BCardHtml(f, isSelected = false) {
                 ${recalcHtml}
                 <div class="card-footer-actions">
                     <div class="card-footer-left">
-                        <button class="btn-action-primary" onclick="acceptCorrection('${f.finding_id}'); event.stopPropagation();">Terima koreksi</button>
+                        <button class="btn-action-primary" onclick="acceptCorrection('${f.finding_id}'); event.stopPropagation();">Tandai Selesai</button>
                         <button class="btn-action-ghost" onclick="dismissFinding('${f.finding_id}'); event.stopPropagation();">Abaikan</button>
                     </div>
                     <button class="btn-copy-evidence" onclick="copyEvidenceSnippet('${f.finding_id}'); event.stopPropagation();">

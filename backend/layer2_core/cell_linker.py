@@ -1,5 +1,5 @@
 """
-LOCUS Contract-Bound Cell Linker & Proof Generator.
+Kriteron Contract-Bound Cell Linker & Proof Generator.
 Layer 2 Core - 2-Stage Neuro-Symbolic Linking Pipeline:
   Stage 1: RapidFuzz fast candidate filter (<1 ms)
   Stage 2: MoritzLaurer/mDeBERTa-v3-base-mnli-xnli (ONNX INT8 on CPU via onnxruntime)
@@ -444,22 +444,48 @@ def match_sentence_to_row(
                         # Warisi fase aktif dari kalimat pembuka paragraf (discourse_var)
                         mid_score += 18.0
 
-            # Cek konflik fase juga bila parent_p adalah 'pretest'/'posttest' (2-part label)
-            if parent_p == "pretest" and _phase_in_text("posttest", search_scope) and not _phase_in_text("pretest", search_scope):
+            # Cek konflik fase di seluruh label (parent_p, middle_parts, maupun child_p seperti "Pretest Kelas Kontrol")
+            if _phase_in_text("pretest", r_low) and not _phase_in_text("posttest", r_low):
+                if _phase_in_text("posttest", search_scope) and not _phase_in_text("pretest", search_scope):
+                    phase_conflict = True
+                elif _phase_in_text("pretest", search_scope):
+                    mid_score += 20.0
+            elif _phase_in_text("posttest", r_low) and not _phase_in_text("pretest", r_low):
+                if _phase_in_text("pretest", search_scope) and not _phase_in_text("posttest", search_scope):
+                    phase_conflict = True
+                elif _phase_in_text("posttest", search_scope):
+                    mid_score += 20.0
+
+            # Cek konflik grup/kelas eksperimen vs kontrol pada label komposit
+            _g_pats = [r"eksperimen\s*1", r"eksperimen\s*2", r"eksperimen\s*3", r"kontrol"]
+            _row_groups = {p for p in _g_pats if re.search(r"\b" + p + r"\b", r_low)}
+            _sent_groups = {p for p in _g_pats if re.search(r"\b" + p + r"\b", search_scope)}
+            if _row_groups and _sent_groups and _row_groups.isdisjoint(_sent_groups):
                 phase_conflict = True
-            elif parent_p == "posttest" and _phase_in_text("pretest", search_scope) and not _phase_in_text("posttest", search_scope):
-                phase_conflict = True
+
+            # Tolak baris jika kalimat menyebut variabel induk LAIN dari tabel komposit yang sama (parent_conflict)
+            all_composite_parents = {
+                lbl.lower().split("-")[0].strip()
+                for lbl in valid_labels
+                if "-" in lbl and len(lbl.split("-")[0].strip()) >= 3
+            }
+            parent_conflict = False
+            if parent_p and not parent_in_sent:
+                for other_p in all_composite_parents:
+                    if other_p != parent_p and _phase_in_text(other_p, search_scope):
+                        parent_conflict = True
+                        break
 
             # Warisi variabel induk (parent_p) dari discourse_var / section_anchor_var bila kalimat hanya menyebut Kelas
             parent_inherited = False
-            if not parent_in_sent and parent_p:
+            if not parent_in_sent and not parent_conflict and parent_p:
                 if disc_low and _phase_in_text(parent_p, disc_low):
                     parent_inherited = True
                 elif sec_low and _phase_in_text(parent_p, sec_low):
                     parent_inherited = True
 
             # Child part (entitas spesifik baris) wajib cocok agar label induk bersama tidak merebut baris lain
-            if phase_conflict or not child_match:
+            if phase_conflict or parent_conflict or not child_match:
                 score = 0.0
             elif parent_in_sent:
                 score = 65.0 + mid_score
@@ -2163,8 +2189,6 @@ class CellLinker:
                                     alt_label = r_data[0].strip()
                                     if is_invalid_row_label(alt_label):
                                         continue
-                                    if alt_label == q_res.matched_row_label or alt_label == quad.variable_name:
-                                        continue
 
                                     alt_col_idx = -1
                                     for c_i, h_name in enumerate(table_headers):
@@ -2454,6 +2478,13 @@ class CellLinker:
                                 opt_a = f"Penulis memotong desimal langsung dari {q_res.table_cell_raw}, padahal menurut pembulatan baku matematika seharusnya menjadi {round(q_res.table_cell_value, quad.decimal_places):.{quad.decimal_places}f}."
                                 safe_sent = f"Nilai {quad.stat_type} untuk {effective_row_label} pada {tbl['table_id']} adalah {round(q_res.table_cell_value, quad.decimal_places):.{quad.decimal_places}f} (nilai sel tabel: {q_res.table_cell_raw})."
                                 human_exp = f"Peringatan pemotongan desimal: angka {quad.raw_number_str} dipotong langsung dari {q_res.table_cell_raw} tanpa pembulatan baku matematika."
+                            elif (q_res.row_confidence or 0.0) < 0.85 and len(row_labels) > 1:
+                                verdict = "MANUAL_REVIEW_NEEDED"
+                                severity = "MEDIUM"
+                                q_text = f"Apakah angka {quad.raw_number_str} pada teks benar merujuk pada baris {effective_row_label}?"
+                                opt_a = f"Skor keyakinan penautan baris ({round(q_res.row_confidence or 0.0, 2)}) di bawah ambang tegas 0,85 pada tabel kompleks; periksa langsung kecocokan terhadap sel tabel ({q_res.table_cell_raw})."
+                                safe_sent = f"Periksa kembali kecocokan nilai {quad.stat_type} ({quad.raw_number_str}) terhadap baris {effective_row_label} pada {tbl['table_id']} (sel tabel: {q_res.table_cell_raw})."
+                                human_exp = f"Perlu Verifikasi Manual: keyakinan penautan baris tabel rendah ({round(q_res.row_confidence or 0.0, 2)}); periksa langsung kecocokan angka teks ({quad.raw_number_str}) dengan sel tabel ({q_res.table_cell_raw})."
                             else:
                                 verdict = "DIRECT_CELL_CONTRADICTION"
                                 severity = "HIGH"

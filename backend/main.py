@@ -496,6 +496,7 @@ async def _execute_audit(file: UploadFile) -> Dict[str, Any]:
             "INLINE_FORMULA_NARRATIVE_CONTRADICTION": "Inkonsistensi Nilai Rumus",
             "GRIM_INCONSISTENCY": "Inkonsistensi Rata-Rata (GRIM)",
             "SPRITE_INCONSISTENCY": "Inkonsistensi Varians (SPRITE)",
+            "MANUAL_REVIEW_NEEDED": "Perlu Verifikasi Manual",
         }
 
         anomaly_findings = [f for f in findings if f.get("verdict") != "PASS_EXACT_MATCH"]

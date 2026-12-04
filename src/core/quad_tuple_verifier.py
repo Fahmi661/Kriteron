@@ -1,5 +1,5 @@
 """
-LOCUS v3.2 - Quad-Tuple Grounding & Rounding Tolerance Engine
+Kriteron - Quad-Tuple Grounding & Rounding Tolerance Engine
 Lisensi: MIT / Apache-2.0 (100% Permissive, Offline CPU-Ready)
 
 Mencocokkan secara ketat 4 komponen:
@@ -292,6 +292,29 @@ def match_variable_row_score(claim_var: str, row_header: str) -> float:
 
     if c_stem == r_stem or c_raw == r_raw:
         return 1.0
+
+    # Hard Guard Konflik Segmen Baris Komposit (Fase Pretest/Posttest, Kelas Kontrol/Eksperimen, & Variabel Induk)
+    _phase_pre = r"\b(?:pretest|pre[\s-]?tes|sebelum\s+perlakuan|skala\s+awal)\b"
+    _phase_post = r"\b(?:posttest|post[\s-]?tes|setelah\s+(?:adanya\s+)?perlakuan|skala\s+akhir)\b"
+    c_has_pre, c_has_post = bool(re.search(_phase_pre, c_raw)), bool(re.search(_phase_post, c_raw))
+    r_has_pre, r_has_post = bool(re.search(_phase_pre, r_raw)), bool(re.search(_phase_post, r_raw))
+    if (c_has_pre and not c_has_post and r_has_post and not r_has_pre) or (c_has_post and not c_has_pre and r_has_pre and not r_has_post):
+        return 0.15
+
+    _grp_pats = [r"\beksperimen\s*1\b", r"\beksperimen\s*2\b", r"\beksperimen\s*3\b", r"\bkontrol\b"]
+    c_grps = {i for i, p in enumerate(_grp_pats) if re.search(p, c_raw)}
+    r_grps = {i for i, p in enumerate(_grp_pats) if re.search(p, r_raw)}
+    if c_grps and r_grps and not (c_grps & r_grps):
+        return 0.20
+
+    if " - " in c_raw and " - " in r_raw:
+        c_parent = normalize_variable_stem(c_raw.split(" - ")[0])
+        r_parent = normalize_variable_stem(r_raw.split(" - ")[0])
+        if c_parent and r_parent and c_parent != r_parent:
+            cp_toks, rp_toks = set(c_parent.split()), set(r_parent.split())
+            p_ov = len(cp_toks & rp_toks) / max(len(cp_toks | rp_toks), 1)
+            if p_ov < 0.50:
+                return 0.25
 
     # Cek kamus alias/singkatan variabel
     for canonical, aliases in VARIABLE_ALIAS_MAP.items():
@@ -1190,10 +1213,7 @@ def verify_quad_tuple_against_table(
                 explanation_id=f"Angka {quad.raw_number_str} terdeteksi sebagai tahun/periode, bukan metrik statistik tabel."
             )
 
-    best_row_idx = -1
-    best_row_score = 0.0
-    best_row_label = ""
-
+    scored_rows: List[Tuple[int, str, float]] = []
     for r_idx, row in enumerate(table_rows):
         if not row:
             continue
@@ -1202,10 +1222,44 @@ def verify_quad_tuple_against_table(
             row_label = row[1].strip()
 
         score = match_variable_row_score(quad.variable_name, row_label)
-        if score > best_row_score:
-            best_row_score = score
-            best_row_idx = r_idx
-            best_row_label = row_label
+        if score > 0.0:
+            scored_rows.append((r_idx, row_label, score))
+
+    best_row_idx = -1
+    best_row_score = 0.0
+    best_row_label = ""
+    if scored_rows:
+        scored_rows.sort(key=lambda x: x[2], reverse=True)
+        best_row_idx, best_row_label, best_row_score = scored_rows[0]
+        # Disambiguasi baris seri/duplikat (mis. 2 sub-blok MANOVA 'Hotelling's Trace' Intercept vs Kelas)
+        tied_rows = [x for x in scored_rows if x[2] >= best_row_score - 0.05 and x[2] >= min_row_score]
+        if len(tied_rows) > 1:
+            stat_col_idxs = [
+                ci for ci, cn in enumerate(table_headers)
+                if classify_column_header(cn)[0] == quad.stat_type and classify_column_header(cn)[1] >= min_col_score
+            ]
+            for tr_idx, tr_lbl, tr_sc in tied_rows:
+                tr_row = table_rows[tr_idx]
+                matched_here = False
+                for ci in stat_col_idxs:
+                    if ci < len(tr_row):
+                        p_alt = parse_academic_number(tr_row[ci].strip())
+                        if p_alt is not None:
+                            av, ad, _ = p_alt
+                            v_chk, _, _, _ = check_rounding_and_truncation(
+                                claim_val=quad.numeric_value,
+                                claim_decimals=quad.decimal_places,
+                                cell_val=av,
+                                cell_decimals=ad,
+                                is_claim_pct=quad.is_percentage,
+                                stat_type=quad.stat_type,
+                            )
+                            if v_chk in ("VALID_EXACT", "VALID_ROUNDED"):
+                                best_row_idx, best_row_label, best_row_score = tr_idx, tr_lbl, tr_sc
+                                matched_here = True
+                                break
+                if matched_here:
+                    break
 
     if best_row_idx == -1 or best_row_score < min_row_score:
         return QuadVerificationResult(
