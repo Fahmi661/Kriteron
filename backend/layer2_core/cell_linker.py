@@ -2190,14 +2190,15 @@ class CellLinker:
                                     if is_invalid_row_label(alt_label):
                                         continue
 
-                                    alt_col_idx = -1
-                                    for c_i, h_name in enumerate(table_headers):
-                                        m_type, _ = classify_column_header(h_name)
-                                        if m_type == target_stat:
-                                            alt_col_idx = c_i
-                                            break
+                                    alt_col_idxs = [
+                                        c_i for c_i, h_name in enumerate(table_headers)
+                                        if classify_column_header(h_name)[0] == target_stat
+                                    ]
 
-                                    if alt_col_idx != -1 and alt_col_idx < len(r_data):
+                                    found_rebound_in_row = False
+                                    for alt_col_idx in alt_col_idxs:
+                                        if alt_col_idx >= len(r_data):
+                                            continue
                                         alt_raw = r_data[alt_col_idx].strip()
                                         parsed_alt = parse_academic_number(alt_raw)
                                         if parsed_alt:
@@ -2230,9 +2231,12 @@ class CellLinker:
                                                     rebound_cell_raw = alt_raw
                                                     rebound_cell_val = eff_v
                                                     rebound_status = alt_v
+                                                    found_rebound_in_row = True
                                                     break
                                                 else:
                                                     has_unsupported_match = True
+                                    if found_rebound_in_row:
+                                        break
 
                                 if rebound_row_label and rebound_status in ("VALID_EXACT", "VALID_ROUNDED"):
                                     # ALIHKAN penautan ke alt_row (re-bind) dan evaluasi ulang sebagai KONSISTEN!
@@ -2464,14 +2468,7 @@ class CellLinker:
                                         has_verified_metric = True
                                         continue
 
-                            if q_res.status == "COLUMN_SWAP_ERROR":
-                                verdict = "COLUMN_SWAP_ERROR"
-                                severity = "HIGH"
-                                q_text = f"Mengapa nilai {quad.stat_type} pada variabel {effective_row_label} dinyatakan tertukar kolom?"
-                                opt_a = f"Nilai {quad.raw_number_str} pada tabel merupakan nilai kolom '{q_res.swapped_column_found}', bukan kolom '{clean_col}'."
-                                safe_sent = f"Nilai {quad.stat_type} untuk variabel {effective_row_label} adalah {q_res.table_cell_raw} (angka {quad.raw_number_str} merupakan nilai kolom {q_res.swapped_column_found})."
-                                human_exp = f"Salah baca kolom: nilai {quad.raw_number_str} pada tabel merupakan nilai kolom '{q_res.swapped_column_found}', bukan kolom '{clean_col}'."
-                            elif q_res.status == "TRUNCATION_WARNING":
+                            if q_res.status == "TRUNCATION_WARNING":
                                 verdict = "WARN_TRUNCATION_ROUNDING"
                                 severity = "MEDIUM"
                                 q_text = f"Mengapa pelaporan angka {quad.raw_number_str} pada variabel {effective_row_label} dinyatakan sebagai pemotongan desimal?"
@@ -2485,6 +2482,13 @@ class CellLinker:
                                 opt_a = f"Skor keyakinan penautan baris ({round(q_res.row_confidence or 0.0, 2)}) di bawah ambang tegas 0,85 pada tabel kompleks; periksa langsung kecocokan terhadap sel tabel ({q_res.table_cell_raw})."
                                 safe_sent = f"Periksa kembali kecocokan nilai {quad.stat_type} ({quad.raw_number_str}) terhadap baris {effective_row_label} pada {tbl['table_id']} (sel tabel: {q_res.table_cell_raw})."
                                 human_exp = f"Perlu Verifikasi Manual: keyakinan penautan baris tabel rendah ({round(q_res.row_confidence or 0.0, 2)}); periksa langsung kecocokan angka teks ({quad.raw_number_str}) dengan sel tabel ({q_res.table_cell_raw})."
+                            elif q_res.status == "COLUMN_SWAP_ERROR":
+                                verdict = "COLUMN_SWAP_ERROR"
+                                severity = "HIGH"
+                                q_text = f"Mengapa nilai {quad.stat_type} pada variabel {effective_row_label} dinyatakan tertukar kolom?"
+                                opt_a = f"Nilai {quad.raw_number_str} pada tabel merupakan nilai kolom '{q_res.swapped_column_found}', bukan kolom '{clean_col}'."
+                                safe_sent = f"Nilai {quad.stat_type} untuk variabel {effective_row_label} adalah {q_res.table_cell_raw} (angka {quad.raw_number_str} merupakan nilai kolom {q_res.swapped_column_found})."
+                                human_exp = f"Salah baca kolom: nilai {quad.raw_number_str} pada tabel merupakan nilai kolom '{q_res.swapped_column_found}', bukan kolom '{clean_col}'."
                             else:
                                 verdict = "DIRECT_CELL_CONTRADICTION"
                                 severity = "HIGH"
@@ -2537,7 +2541,7 @@ class CellLinker:
                                     "operation": f"QUAD_TUPLE_{q_res.status}",
                                     "metric_name": f"{effective_row_label}.{clean_col}",
                                     "reranker_confidence": 0.98,
-                                    "nli_label": "CONTRADICTION" if verdict != "WARN_TRUNCATION_ROUNDING" else "NEUTRAL",
+                                    "nli_label": "NEUTRAL" if verdict in ("WARN_TRUNCATION_ROUNDING", "MANUAL_REVIEW_NEEDED") else "CONTRADICTION",
                                     "formula_display": f"Q<{quad.variable_name}, {quad.stat_type}, {quad.raw_number_str}> vs Cell({effective_row_label}, {clean_col})={q_res.table_cell_raw}"
                                 },
                                 "pedagogical_prompt": {
@@ -2560,7 +2564,7 @@ class CellLinker:
                             findings.append(finding)
 
                     has_quad_error = any(
-                        f.get("verdict") in ("DIRECT_CELL_CONTRADICTION", "COLUMN_SWAP_ERROR", "QUAD_TUPLE_VALUE_MISMATCH", "WARN_TRUNCATION_ROUNDING")
+                        f.get("verdict") in ("DIRECT_CELL_CONTRADICTION", "COLUMN_SWAP_ERROR", "QUAD_TUPLE_VALUE_MISMATCH", "WARN_TRUNCATION_ROUNDING", "MANUAL_REVIEW_NEEDED")
                         for f in findings
                     )
                     if has_quad_error:
@@ -2572,6 +2576,7 @@ class CellLinker:
                                 if q_res.status in ("VALID_EXACT", "VALID_ROUNDED") and quad.stat_type == "MEAN":
                                     effective_n = None
                                     row_has_non_integer_bounds = False
+                                    row_has_integer_bounds = False
                                     effective_row_label = q_res.matched_row_label or matched_row or (row_labels[0] if row_labels else "")
 
                                     # Prioritas 1 (Otoritatif): Baca kolom N langsung dari baris tabel (termasuk header bertingkat 'Descriptive Statistics :: N')
@@ -2592,6 +2597,8 @@ class CellLinker:
                                                         bv = float(c_other["num_val"])
                                                         if abs(bv - round(bv)) > 1e-6:
                                                             row_has_non_integer_bounds = True
+                                                        else:
+                                                            row_has_integer_bounds = True
                                                     except (ValueError, TypeError):
                                                         pass
                                             if effective_n is not None:
@@ -2612,7 +2619,8 @@ class CellLinker:
 
                                     # Jangan pernah menebak GRIM dari detected_total_n lintas bab jika baris/kalimat tidak punya N,
                                     # dan jangan terapkan GRIM k=1 jika Minimum/Maximum terbukti desimal non-bulat!
-                                    if effective_n is not None and not row_has_non_integer_bounds:
+                                    _grim_discrete_eligible = (row_has_integer_bounds and not row_has_non_integer_bounds) or (not row_has_non_integer_bounds and 0.0 < float(quad.numeric_value) <= 10.0)
+                                    if effective_n is not None and _grim_discrete_eligible:
                                         mean_val = float(q_res.table_cell_value if q_res.table_cell_value is not None else quad.raw_number_str.replace(",", "."))
                                         raw_val_str = str(q_res.table_cell_raw or quad.raw_number_str)
                                         row_lbl = q_res.matched_row_label or matched_row or ""
@@ -3277,7 +3285,7 @@ class CellLinker:
                     verdict = f.get("verdict", "")
                     if verdict == "PASS_EXACT_MATCH":
                         pass_count += 1
-                    elif verdict in ["WARN_ROUNDING", "WARN_TRUNCATION_ROUNDING", "APA_PRECISION_NOTICE"]:
+                    elif verdict in ["WARN_ROUNDING", "WARN_TRUNCATION_ROUNDING", "APA_PRECISION_NOTICE", "MANUAL_REVIEW_NEEDED"]:
                         warn_rounding_count += 1
                     else:
                         contradiction_count += 1

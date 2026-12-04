@@ -60,6 +60,12 @@ const VERDICT_META = {
         category: "warning",
         desc: "Salah nomor rujukan tabel pada narasi teks."
     },
+    "DECISION_FLIP": {
+        title: "Pembalik keputusan signifikansi",
+        code: "STATCHECK",
+        category: "fatal",
+        desc: "Rekalkulasi fungsi uji t/F membuktikan klaim signifikansi p-value terbalik."
+    },
     "DECISION_FLIP_ERROR": {
         title: "Pembalik keputusan signifikansi",
         code: "STATCHECK",

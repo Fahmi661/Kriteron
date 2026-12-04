@@ -490,6 +490,7 @@ async def _execute_audit(file: UploadFile) -> Dict[str, Any]:
             "CONFUSION_MATRIX_SUM_MISMATCH": "Ketidakcocokan Jumlah Matriks",
             "WARN_TRUNCATION_ROUNDING": "Pemotongan Desimal Tanpa Pembulatan",
             "WARN_ROUNDING": "Variasi Pembulatan Desimal",
+            "DECISION_FLIP": "Pembalik Keputusan Signifikansi",
             "DECISION_FLIP_ERROR": "Pembalik Keputusan Signifikansi",
             "POLARITY_INVERSION_ERROR": "Inversi Polaritas Metrik",
             "PREREQUISITE_LOGIC_INVERSION": "Logika Uji Normalitas Terbalik",
